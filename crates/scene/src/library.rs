@@ -413,12 +413,24 @@ fn scan_dir_inner(
         }
     }
 
-    for dir in subdirs {
-        if dir.join("project.json").is_file() {
-            try_add_wallpaper_dir(&dir, source, seen_dirs, out);
+    // Reading the folders is most of the time a large library takes to open, so it is shared
+    // between threads. The results are taken in the order of the folders.
+    let read = parallel_map(&subdirs, |dir| {
+        dir.join("project.json").is_file().then(|| {
+            (
+                folder_key(dir),
+                WallpaperLibraryEntry::from_dir(dir, source),
+            )
+        })
+    });
+    for (dir, read) in subdirs.iter().zip(read) {
+        if let Some((key, entry)) = read {
+            if seen_dirs.insert(key) {
+                add_read_folder(dir, entry, out);
+            }
         } else if source == WallpaperSource::CustomFolder && depth < 1 {
             // Allow one level of nested collection folders (e.g. `Wallpapers/Anime/*.mp4`).
-            scan_dir_inner(&dir, source, seen_dirs, out, depth + 1);
+            scan_dir_inner(dir, source, seen_dirs, out, depth + 1);
         }
     }
 
@@ -465,18 +477,57 @@ fn try_add_wallpaper_dir(
     seen_dirs: &mut HashSet<PathKey>,
     out: &mut LibraryScanResult,
 ) {
+    if seen_dirs.insert(folder_key(dir)) {
+        add_read_folder(dir, WallpaperLibraryEntry::from_dir(dir, source), out);
+    }
+}
+
+/// What tells two ways of naming one folder apart from two folders.
+fn folder_key(dir: &Path) -> PathKey {
     let key = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
     #[cfg(not(target_os = "linux"))]
     let key = key.to_string_lossy().to_ascii_lowercase();
-    if !seen_dirs.insert(key) {
-        return;
-    }
-    match WallpaperLibraryEntry::from_dir(dir, source) {
+    key
+}
+
+fn add_read_folder<E: std::fmt::Display>(
+    dir: &Path,
+    entry: Result<WallpaperLibraryEntry, E>,
+    out: &mut LibraryScanResult,
+) {
+    match entry {
         Ok(entry) => out.entries.push(entry),
         Err(err) => out
             .warnings
             .push(format!("skipped `{}`: {err}", dir.display())),
     }
+}
+
+/// Runs `f` on every item, a few at a time, and returns the results in the order of the items.
+pub fn parallel_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let threads = std::thread::available_parallelism()
+        .map_or(1, usize::from)
+        .min(8);
+    if threads < 2 || items.len() < 32 {
+        return items.iter().map(f).collect();
+    }
+    std::thread::scope(|scope| {
+        let workers: Vec<_> = items
+            .chunks(items.len().div_ceil(threads))
+            .map(|part| {
+                let f = &f;
+                scope.spawn(move || part.iter().map(f).collect::<Vec<R>>())
+            })
+            .collect();
+        workers
+            .into_iter()
+            .flat_map(|worker| {
+                worker
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+            })
+            .collect()
+    })
 }
 
 /// Whether `path` names something inside the folder it is joined to, judged from the text
@@ -515,6 +566,16 @@ fn resolve_preview_path(dir: &Path, explicit_preview: Option<&str>) -> Option<Pa
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parallel_map_keeps_the_order_of_the_items() {
+        let items: Vec<usize> = (0..1000).collect();
+        assert_eq!(
+            parallel_map(&items, |item| item * 2),
+            (0..2000).step_by(2).collect::<Vec<_>>()
+        );
+        assert!(parallel_map(&[] as &[usize], |item| *item).is_empty());
+    }
 
     #[cfg(target_os = "linux")]
     #[test]
