@@ -1012,7 +1012,7 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
         return phase3::cmd_run_web(&web_args);
     }
 
-    let backend_str = parse_str_flag(flag_args, "--backend").unwrap_or("gpu-next-zero-copy");
+    let backend_str = parse_str_flag(flag_args, "--backend").unwrap_or("auto");
     let backend = MpvRenderBackend::parse(backend_str).ok_or_else(|| {
         format!(
             "invalid --backend `{backend_str}` (use gpu-next-zero-copy|gpu-next-copy|gpu-d3d11|software)"

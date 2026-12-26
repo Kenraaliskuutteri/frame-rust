@@ -16,14 +16,13 @@ use crate::scaling::VideoScaleMode;
 /// Rendering & hardware decoding profile for `libmpv` on Windows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum MpvRenderBackend {
-    /// **Recommended (maximum efficiency)**: `vo=gpu-next` + `gpu-api=d3d11` +
-    /// `hwdec=d3d11va` + `d3d11va-zero-copy=yes` + `d3d11-flip=yes`.
-    /// Decodes on fixed-function Video Decode silicon and samples directly in one GPU pass
-    /// with zero CPU readback and zero `wgpu` overhead.
-    #[default]
+    /// `vo=gpu-next` + `gpu-api=d3d11` + `hwdec=d3d11va` + `d3d11va-zero-copy=yes`: samples the
+    /// decoder's own surface, whose padding can show as a green line along the right or bottom
+    /// edge (#222).
     GpuNextD3d11ZeroCopy,
-    /// Same as `GpuNextD3d11ZeroCopy`, with `d3d11va-zero-copy=no` (fallback if a driver
-    /// exhibits codec-padding edge artifacts).
+    /// **Default**: the same with `d3d11va-zero-copy=no`, which copies each decoded frame on the
+    /// GPU into a picture of the video's size. Memory and GPU load measured the same.
+    #[default]
     GpuNextD3d11Copy,
     /// Legacy `vo=gpu` + `gpu-api=d3d11` + `hwdec=d3d11va` fallback for older `libmpv` builds.
     GpuD3d11,
@@ -36,8 +35,8 @@ impl MpvRenderBackend {
     #[must_use]
     pub fn parse(raw: &str) -> Option<Self> {
         match raw.trim().to_ascii_lowercase().as_str() {
-            "gpu-next-zero-copy" | "zero-copy" | "auto" => Some(Self::GpuNextD3d11ZeroCopy),
-            "gpu-next-copy" | "copy" => Some(Self::GpuNextD3d11Copy),
+            "gpu-next-zero-copy" | "zero-copy" => Some(Self::GpuNextD3d11ZeroCopy),
+            "gpu-next-copy" | "copy" | "auto" => Some(Self::GpuNextD3d11Copy),
             "gpu-d3d11" | "gpu" => Some(Self::GpuD3d11),
             "software" | "sw" => Some(Self::SoftwareFallback),
             _ => None,
@@ -185,7 +184,7 @@ pub struct StreamLoadOptions {
 impl Default for VideoPlayerConfig {
     fn default() -> Self {
         Self {
-            backend: MpvRenderBackend::GpuNextD3d11ZeroCopy,
+            backend: MpvRenderBackend::default(),
             scale_mode: VideoScaleMode::Fill,
             scaling_quality: VideoScalingQuality::Fast,
             muted: true,
@@ -1064,12 +1063,16 @@ mod tests {
     }
 
     #[test]
-    fn backend_options_enable_d3d11va_zero_copy_by_default() {
+    fn the_default_backend_copies_out_of_the_decoder_surface() {
         let opts = MpvRenderBackend::default().mpv_backend_options();
         assert!(opts.contains(&("vo", "gpu-next")));
         assert!(opts.contains(&("gpu-api", "d3d11")));
         assert!(opts.contains(&("hwdec", "d3d11va")));
-        assert!(opts.contains(&("d3d11va-zero-copy", "yes")));
+        assert!(opts.contains(&("d3d11va-zero-copy", "no")));
+        assert_eq!(
+            MpvRenderBackend::parse("auto"),
+            Some(MpvRenderBackend::default())
+        );
     }
 
     /// Needs `libmpv`. An unknown name reads as `None`, which shows as "no frames dropped".
