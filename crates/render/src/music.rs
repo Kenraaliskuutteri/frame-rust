@@ -178,6 +178,7 @@ impl Default for MusicRenderConfig {
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
 struct MusicUniforms {
+    custom: [f32; 4],
     res_time_fade: [f32; 4],
     art_rect: [f32; 4],
     prog_rect: [f32; 4],
@@ -409,6 +410,9 @@ pub struct MusicRenderer {
     grain_tex: OwnedTexture,
     bg_prev: OwnedTexture,
     bg_curr: OwnedTexture,
+    custom_view: Option<wgpu::TextureView>,
+    custom_video: Option<(crate::video_tex::VideoTexturePlayer, crate::GpuTexture)>,
+    custom_params: [f32; 4],
     art_prev: OwnedTexture,
     art_curr: OwnedTexture,
     has_art_prev: bool,
@@ -481,6 +485,7 @@ impl MusicRenderer {
                 texture_bgl_entry(5),
                 sampler_bgl_entry(6),
                 sampler_bgl_entry(7),
+                texture_bgl_entry(8),
             ],
         });
         let stage_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -558,6 +563,7 @@ impl MusicRenderer {
         });
 
         let init_uniforms = MusicUniforms {
+            custom: [0.0; 4],
             res_time_fade: [1920.0, 1080.0, 0.0, 1.0],
             art_rect: [0.0; 4],
             prog_rect: [0.0; 4],
@@ -630,6 +636,7 @@ impl MusicRenderer {
             &art_prev,
             &art_curr,
             &grain_tex,
+            &grain_tex.view,
             &sampler,
             &grain_sampler,
         );
@@ -651,6 +658,9 @@ impl MusicRenderer {
             grain_tex,
             bg_prev,
             bg_curr,
+            custom_view: None,
+            custom_video: None,
+            custom_params: [0.0; 4],
             art_prev,
             art_curr,
             has_art_prev: false,
@@ -674,6 +684,62 @@ impl MusicRenderer {
             hovered_control: None,
             needs_redraw: true,
         }
+    }
+
+    /// Load once per worker, independently of track changes. The view retains its texture.
+    pub fn load_background(
+        &mut self,
+        gpu: &GpuContext,
+        settings: &frame_scene::MusicWallpaperConfig,
+    ) -> Result<(), String> {
+        use std::io::Read;
+        let Some(path) = settings.background_path.as_deref() else {
+            return Ok(());
+        };
+        let path = std::path::Path::new(path);
+        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+        let video = ext.eq_ignore_ascii_case("mp4");
+        let limit = if video { 128 } else { 32 } * 1024 * 1024;
+        let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+        let meta = file.metadata().map_err(|e| e.to_string())?;
+        if !meta.is_file() || meta.len() > limit {
+            return Err("Invalid or oversized Music background".into());
+        }
+        let mut bytes = Vec::new();
+        file.take(limit + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|e| e.to_string())?;
+        if bytes.len() as u64 > limit {
+            return Err("Music background exceeds size limit".into());
+        }
+        let (view, player) = if video {
+            let (player, texture) = crate::video_tex::VideoTexturePlayer::from_mp4_bytes(
+                gpu,
+                &bytes,
+                0,
+                "music-video",
+                Some(1920),
+            )?;
+            (texture.view.clone(), Some((player, texture)))
+        } else {
+            let image = decode_thumbnail_bounded(&bytes)
+                .ok_or("Unsupported or oversized Music image")?
+                .into_rgba8();
+            let (w, h) = image.dimensions();
+            let tex = create_rgba_texture(gpu.device(), w, h, "music-image");
+            write_rgba_texture(gpu.queue(), &tex._texture, w, h, &image);
+            (tex.view, None)
+        };
+        self.custom_view = Some(view);
+        self.custom_video = player;
+        self.custom_params = [
+            1.0,
+            f32::from(settings.background_blur),
+            f32::from(settings.background_brightness) / 100.0,
+            f32::from(settings.background_opacity) / 100.0,
+        ];
+        self.refresh_stage_bindings(gpu);
+        Ok(())
     }
 
     /// Updates active media metadata and swaps/blurs SMTC artwork strictly on `thumbnail_rev`.
@@ -753,7 +819,7 @@ impl MusicRenderer {
                 self.config.backdrop,
                 MusicBackdropStyle::Blur | MusicBackdropStyle::Gradient
             );
-        trans_active || ease_moving || viz_active || mesh_breathing
+        self.custom_video.is_some() || trans_active || ease_moving || viz_active || mesh_breathing
     }
 
     /// Returns `true` when playback is actively running.
@@ -860,6 +926,7 @@ impl MusicRenderer {
         };
 
         let uniforms = MusicUniforms {
+            custom: self.custom_params,
             res_time_fade: [w as f32, h as f32, time_sec, bg_fade],
             art_rect: layout.art,
             prog_rect: layout.progress,
@@ -937,6 +1004,10 @@ impl MusicRenderer {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("music-frame-encoder"),
             });
+        if let Some((player, texture)) = &self.custom_video {
+            player.request_time(time_sec);
+            player.upload_ready(gpu, &mut encoder, texture);
+        }
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("music-frame-pass"),
@@ -1075,6 +1146,11 @@ impl MusicRenderer {
                 create_solid_texture(gpu.device(), gpu.queue(), 24, 28, 38, "music-art-curr");
         }
 
+        self.refresh_stage_bindings(gpu);
+        self.transition_started = Instant::now();
+    }
+
+    fn refresh_stage_bindings(&mut self, gpu: &GpuContext) {
         self.stage_bind_group = build_stage_bind_group(
             gpu.device(),
             &self.stage_bgl,
@@ -1084,10 +1160,10 @@ impl MusicRenderer {
             &self.art_prev,
             &self.art_curr,
             &self.grain_tex,
+            self.custom_view.as_ref().unwrap_or(&self.grain_tex.view),
             &self.sampler,
             &self.grain_sampler,
         );
-        self.transition_started = Instant::now();
     }
 
     fn sync_info_texture(
@@ -1815,6 +1891,7 @@ fn build_stage_bind_group(
     art_prev: &OwnedTexture,
     art_curr: &OwnedTexture,
     grain_tex: &OwnedTexture,
+    custom_view: &wgpu::TextureView,
     sampler: &wgpu::Sampler,
     grain_sampler: &wgpu::Sampler,
 ) -> wgpu::BindGroup {
@@ -1853,6 +1930,10 @@ fn build_stage_bind_group(
             wgpu::BindGroupEntry {
                 binding: 7,
                 resource: wgpu::BindingResource::Sampler(grain_sampler),
+            },
+            wgpu::BindGroupEntry {
+                binding: 8,
+                resource: wgpu::BindingResource::TextureView(custom_view),
             },
         ],
     })

@@ -1,4 +1,5 @@
 struct MusicUniforms {
+    custom: vec4<f32>, // enabled, blur radius, brightness, opacity
     res_time_fade: vec4<f32>,   // vw, vh, time_sec, bg_fade
     art_rect: vec4<f32>,        // x, y, size, radius
     prog_rect: vec4<f32>,       // x, y, width, height
@@ -17,6 +18,7 @@ struct MusicUniforms {
     peaks: array<vec4<f32>, 16>,
 };
 
+@group(0) @binding(8) var t_custom: texture_2d<f32>;
 @group(0) @binding(0) var<uniform> u: MusicUniforms;
 @group(0) @binding(1) var t_bg_prev: texture_2d<f32>;
 @group(0) @binding(2) var t_bg_curr: texture_2d<f32>;
@@ -276,6 +278,27 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         let stage_band = exp(-(band_y * band_y));
         col *= 1.0 - 0.14 * stage_band;
         col = max(col, vec3<f32>(0.020, 0.022, 0.032));
+    }
+
+    if (u.custom.x > 0.5) {
+        let size = vec2<f32>(textureDimensions(t_custom, 0));
+        let uv = cover_uv(in.uv, view_aspect, size.x / size.y);
+        var bg = textureSampleLevel(t_custom, s_lin, uv, 0.0);
+        if (u.custom.y > 0.0) {
+            // A normalized 3x3 tent filter. Skip the extra taps at zero blur.
+            let step_uv = u.custom.y / size;
+            bg *= 4.0;
+            for (var i = -1; i <= 1; i++) {
+                for (var j = -1; j <= 1; j++) {
+                    if (i == 0 && j == 0) { continue; }
+                    let offset = vec2<f32>(f32(i), f32(j)) * step_uv;
+                    let weight = select(1.0, 2.0, i == 0 || j == 0);
+                    bg += weight * textureSampleLevel(t_custom, s_lin, uv + offset, 0.0);
+                }
+            }
+            bg /= 16.0;
+        }
+        col = mix(col, bg.rgb * u.custom.z, bg.a * u.custom.w);
     }
 
     // Subtle tileable 128x128 monochrome film grain (~2.2% opacity) eliminates 8-bit banding.
