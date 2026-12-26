@@ -29,6 +29,8 @@ pub mod raii;
 #[cfg(windows)]
 pub mod system;
 #[cfg(windows)]
+pub mod transition;
+#[cfg(windows)]
 pub mod tray;
 #[cfg(windows)]
 pub mod window;

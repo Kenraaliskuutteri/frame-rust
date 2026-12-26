@@ -603,6 +603,8 @@
   "settings.update.checkFailed": "frame-rust v{version} · Не удалось проверить (нет сети или превышен лимит запросов)",
   "settings.update.currentAvailable": "Текущая версия v{current} · Доступно обновление {latest}",
   "settings.update.upToDate": "frame-rust v{version} · Обновлений нет",
+  "settings.smoothTransition": "Плавный переход",
+  "settings.smoothTransitionDesc": "Новые обои проступают, пока старые постепенно исчезают, а не сменяют их мгновенно.",
   "settings.wallpaperCache": "Создавать кэш обоев",
   "settings.wallpaperCacheDesc": "Если включено «Освобождать память видеокарты на паузе», при сворачивании окна сразу появляется последний кадр обоев, пока сцена загружается заново. Занимает менее 2 МБ на каждые используемые обои и удаляется, когда вы выбираете другие.",
   "settings.wallpaperCacheNeeds": "Чтобы использовать этот параметр, включите «Освобождать память видеокарты на паузе».",

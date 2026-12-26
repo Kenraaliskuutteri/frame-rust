@@ -346,6 +346,10 @@ impl MusicWallpaperConfig {
     }
 }
 
+fn yes() -> bool {
+    true
+}
+
 /// Top-level persistent `frame-rust` configuration.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
@@ -390,6 +394,9 @@ pub struct AppSettings {
     /// pause that freed their memory. Does nothing without `pause_free_memory`.
     #[serde(default)]
     pub wallpaper_cache: bool,
+    /// Fade from the previous wallpaper to the new one instead of cutting (Windows only).
+    #[serde(default = "yes")]
+    pub smooth_transition: bool,
     /// Automatically mute wallpaper audio whenever another application is actively playing sound.
     pub mute_on_other_audio: bool,
     /// Multi-monitor layout mode (`"per_monitor"`, `"clone"`, or `"span"`).
@@ -516,6 +523,7 @@ impl Default for AppSettings {
             pause_on_battery: false,
             pause_free_memory: false,
             wallpaper_cache: false,
+            smooth_transition: true,
             mute_on_other_audio: false,
             display_mode: "per_monitor".to_string(),
             default_monitor: "default".to_string(),

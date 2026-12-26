@@ -373,6 +373,7 @@ pub(crate) fn cmd_run_live2d(args: &[String]) -> Result<(), String> {
         start_hidden: true,
     })
     .map_err(|e| crate::host_error(e, parse_str_flag(args, "--monitor")))?;
+    let mut transition = crate::transition::Transition::show(args, &host);
     let dx12_presentation =
         crate::phase4b::resolve_dx12_presentation(presentation_flag, host.embed_target().mode)?;
 
@@ -444,6 +445,7 @@ pub(crate) fn cmd_run_live2d(args: &[String]) -> Result<(), String> {
     #[cfg(windows)]
     if let Some(ev) = ready_event {
         frame_desktop_host::signal_named_event(ev);
+        transition.begin();
     }
     frame_desktop_host::lower_process_priority_below_normal();
 
@@ -462,6 +464,7 @@ pub(crate) fn cmd_run_live2d(args: &[String]) -> Result<(), String> {
     let mut prev_lbutton_down = false;
 
     while !stop_flag.load(Ordering::Acquire) {
+        transition.tick();
         // Drift-free frame pacing loop: wait cleanly until `next_frame` even when raw mouse
         // input wakes `MsgWaitForMultipleObjectsEx`, avoiding irregular micro-stutter frames.
         let ev = loop {
@@ -631,6 +634,7 @@ pub(crate) fn cmd_run_live2d(args: &[String]) -> Result<(), String> {
             && let Some(ev) = pending_ready.take()
         {
             frame_desktop_host::signal_named_event(ev);
+            transition.begin();
         }
         if need_rebuild {
             bundle = Live2DRenderBundle::build(

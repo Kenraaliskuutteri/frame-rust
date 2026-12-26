@@ -451,6 +451,12 @@ Needs two displays of the same aspect ratio.
 - [ ] `3597772384` left running for 30 minutes: the worker's memory in Task Manager stays where it was after the first minute (`#156`).
 - [ ] A web wallpaper with a long settings panel: the wheel scrolls it while the pointer is over the desktop, and does nothing while over another window (`#111`).
 
+## Smooth transition (#181)
+
+- [ ] Switch between a video, a scene and a web wallpaper: each dissolves into the next, with no flash of the Windows wallpaper.
+- [ ] With two monitors, apply to all displays and to one: only the changed monitors fade.
+- [ ] Turn Settings → Smooth transition off: wallpapers cut as before.
+
 ## Parallax, effect opacity and blend modes
 
 - [ ] Scene 3414858021: the neck and collar are drawn, the date is on one line with the credit under the weekday, and a dark shadow lies beside the raised finger.

@@ -502,6 +502,8 @@
   "settings.update.checkFailed": "frame-rust v{version} · Error al comprobar (sin conexión o límite de solicitudes)",
   "settings.update.currentAvailable": "Actual v{current} · Actualización {latest} disponible",
   "settings.update.upToDate": "frame-rust v{version} · Actualizado",
+  "settings.smoothTransition": "Transición suave",
+  "settings.smoothTransitionDesc": "El nuevo fondo aparece mientras el anterior se desvanece, en lugar de sustituirlo de golpe.",
   "settings.wallpaperCache": "Crear caché del wallpaper",
   "settings.wallpaperCacheDesc": "Con «Liberar memoria de GPU al pausar», al minimizar una ventana aparece enseguida la última imagen del wallpaper mientras la escena vuelve a cargar. Guarda menos de 2 MB por cada wallpaper en uso y los borra cuando eliges otro.",
   "settings.wallpaperCacheNeeds": "Activa «Liberar memoria de GPU al pausar» para usar esta opción.",
