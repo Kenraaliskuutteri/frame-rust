@@ -11475,11 +11475,7 @@ fn build_layer_effect_passes(
                     wgpu::BlendState::REPLACE,
                 )
             } else if is_last_effect && is_last_pass_of_effect && !final_to_offscreen {
-                let blend = if is_compose {
-                    wgpu::BlendState::REPLACE
-                } else {
-                    blend_state_from_we(layer_blending)
-                };
+                let blend = scene_write_blend(is_compose, layer_blending);
                 (final_output_target.clone(), final_output_format, blend)
             } else {
                 effect_wrote_ping_pong = true;
@@ -11693,11 +11689,7 @@ fn build_layer_effect_passes(
             &passthrough_combos,
             |_| None,
         ) {
-            let blend = if is_compose {
-                wgpu::BlendState::REPLACE
-            } else {
-                blend_state_from_we(layer_blending)
-            };
+            let blend = scene_write_blend(is_compose, layer_blending);
             let final_depth = if matches!(final_output_target, PassTarget::SceneOutput) {
                 scene_depth_stencil.clone()
             } else {
@@ -14621,6 +14613,17 @@ fn alpha_output_mode_for_blending(blending: Option<&str>) -> i64 {
         "darken" => 2,
         _ => 0,
     }
+}
+
+/// How the finished image of a layer with effects is written onto the scene. A full screen
+/// composition holds a copy of the scene, so it mixes over it by its alpha: an effect that makes it
+/// half transparent leaves half of the scene, instead of replacing it with a half transparent one.
+fn scene_write_blend(is_full_screen_composition: bool, blending: Option<&str>) -> wgpu::BlendState {
+    blend_state_from_we(if is_full_screen_composition {
+        Some("translucent")
+    } else {
+        blending
+    })
 }
 
 fn blend_state_from_we(blending: Option<&str>) -> wgpu::BlendState {
