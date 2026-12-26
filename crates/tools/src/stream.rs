@@ -161,7 +161,7 @@ pub(crate) fn cmd_run_stream(args: &[String]) -> Result<(), String> {
     let scale_str = parse_str_flag(flag_args, "--scale").unwrap_or("fill");
     let scale_mode = VideoScaleMode::parse(scale_str)
         .ok_or_else(|| format!("invalid --scale `{scale_str}` (use fill|fit|stretch|center)"))?;
-    let backend_str = parse_str_flag(flag_args, "--backend").unwrap_or("gpu-next-zero-copy");
+    let backend_str = parse_str_flag(flag_args, "--backend").unwrap_or("auto");
     let backend = MpvRenderBackend::parse(backend_str).ok_or_else(|| {
         format!(
             "invalid --backend `{backend_str}` (use gpu-next-zero-copy|gpu-next-copy|gpu-d3d11|software)"

@@ -41,6 +41,7 @@
 
 ## Completed
 - **Sort the library by date (#224)**: "Recently added" (folder creation) and "Recently updated" (`project.json`). Importing Wallpaper Engine's playlists, asked in the same report, is not done.
+- **Green line beside some videos (#222)**: video frames are no longer sampled from the decoder's padded surface.
 - **Energy Saver pauses wallpapers (#223)**: Windows 11 24H2 reports it through `GUID_ENERGY_SAVER_STATUS`, not through `GetSystemPowerStatus`. The Quick Settings switch gives status 1 (measured), so any non-zero status counts. Note for the next release: people who keep Energy Saver on will now see their wallpapers pause; "Pause on battery saver" in settings turns that off.
 - **Faster start with a large library (#213)**: the library folders are read and turned into items on up to 8 threads. 97 wallpapers: 282 ms to about 70 ms. Whether this was the reporter's 10 seconds is not known.
 - **Smooth transition (#181)**: the manager photographs the old worker's windows (`PrintWindow`) before it goes, and the new worker lays the picture over its own window and fades it out in 0.7 s with a DirectComposition animation. No two video players overlap. Checked off screen between video, scene and web wallpapers; not on two monitors.
