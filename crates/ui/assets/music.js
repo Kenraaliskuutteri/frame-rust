@@ -71,8 +71,83 @@
     });
   }
 
+  const adjustments = {
+    blur: "backgroundBlur",
+    brightness: "backgroundBrightness",
+    opacity: "backgroundOpacity",
+  };
+  let targets = null;
+
+  function renderDisplays(snapshot) {
+    const group = el("music-displays");
+    if (!group) return;
+    const monitors = snapshot.monitors || [];
+    const perDisplay = snapshot.settings.displayMode === "per_monitor";
+    const available = new Set(monitors.map(m => m.deviceName));
+    const preferred = snapshot.settings.defaultMonitor;
+    if (!perDisplay) {
+      targets = new Set(["default"]);
+    } else if (!targets) {
+      targets = new Set([available.has(preferred) ? preferred : "default"]);
+    } else {
+      // Never broaden an explicit selection when its monitor is unplugged.
+      for (const key of targets) {
+        if (key !== "default" && !available.has(key)) targets.delete(key);
+      }
+    }
+
+    group.replaceChildren();
+    const sync = () => {
+      for (const input of group.querySelectorAll("input")) {
+        input.checked = targets.has(input.value);
+      }
+      el("music-btn-apply").disabled = targets.size === 0;
+    };
+    function add(key, name) {
+      const label = document.createElement("label");
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.value = key;
+      input.addEventListener("change", () => {
+        if (key === "default") targets.clear();
+        else targets.delete("default");
+        if (input.checked) targets.add(key);
+        else targets.delete(key);
+        sync();
+      });
+      label.append(input, " " + name);
+      group.append(label);
+    }
+    add("default", t("displays.allDisplays", "All Displays"));
+    if (perDisplay) {
+      for (const m of monitors) add(m.deviceName, m.label + " · " + m.width + "×" + m.height);
+    }
+    sync();
+  }
+
+  function renderLibrary(items) {
+    const select = el("music-library");
+    const path = musicState.config.backgroundPath;
+    select.replaceChildren(new Option("Use built-in background", ""));
+    for (const item of items || []) {
+      const file = item.musicBackgroundFile || item.path;
+      if (/\.(png|jpe?g|webp|mp4)$/i.test(file)) {
+        select.add(new Option(item.title, file));
+      }
+    }
+    if (path && !Array.from(select.options).some(o => o.value === path)) {
+      select.add(new Option(path.split(/[\\/]/).pop(), path));
+    }
+    select.value = path || "";
+  }
+
   function renderMusicUi() {
     const c = musicState.config;
+    el("music-custom").hidden = !c.backgroundPath;
+    el("music-library").value = c.backgroundPath || "";
+    for (const [id, key] of Object.entries(adjustments)) {
+      if (c[key] != null) el("music-" + id).value = c[key];
+    }
     renderPivot("music-source-pivot", "data-music-source", c.sourceFilter);
     renderPivot("music-viz-style-pivot", "data-music-viz-style", c.visualizerStyle);
     renderPivot("music-backdrop-pivot", "data-music-backdrop", c.backdropStyle);
@@ -161,13 +236,29 @@
       const btn = ev.target.closest(`[${attrName}]`);
       if (!btn) return;
       const next = btn.getAttribute(attrName);
-      if (!next || musicState.config[field] === next) return;
+      if (!next) return;
+      if (field === "backdropStyle" && musicState.config.backgroundPath) {
+        musicState.config.backgroundPath = null;
+      } else if (musicState.config[field] === next) return;
       musicState.config[field] = next;
       saveMusicSettings();
     });
   }
 
   function wireMusicEvents() {
+    el("music-browse").addEventListener("click", () => {
+      post({ cmd: "pickMusicBackground", music: { ...musicState.config } });
+    });
+    el("music-library").addEventListener("change", event => {
+      musicState.config.backgroundPath = event.target.value || null;
+      saveMusicSettings();
+    });
+    for (const [id, key] of Object.entries(adjustments)) {
+      el("music-" + id).addEventListener("change", event => {
+        musicState.config[key] = Number(event.target.value);
+        saveMusicSettings();
+      });
+    }
     bindPivot("music-source-pivot", "data-music-source", "sourceFilter");
     bindPivot("music-viz-style-pivot", "data-music-viz-style", "visualizerStyle");
     bindPivot("music-backdrop-pivot", "data-music-backdrop", "backdropStyle");
@@ -196,10 +287,9 @@
           clearTimeout(musicState.saveTimer);
           musicState.saveTimer = null;
         }
-        post({
-          cmd: "applyMusicWallpaper",
-          music: { ...musicState.config },
-        });
+        for (const monitorKey of targets || [undefined]) {
+          post({ cmd: "applyMusicWallpaper", monitorKey, music: { ...musicState.config } });
+        }
       });
     }
 
@@ -210,7 +300,7 @@
           clearTimeout(musicState.saveTimer);
           musicState.saveTimer = null;
         }
-        post({ cmd: "stopWallpaper" });
+        post({ cmd: "stopMusicWallpaper" });
       });
     }
 
@@ -223,6 +313,10 @@
     // Avoid overwriting pending unsaved local toggles during the debounce window.
     if (!musicState.saveTimer && snapshot && snapshot.settings && snapshot.settings.music) {
       musicState.config = { ...musicState.config, ...snapshot.settings.music };
+    }
+    if (snapshot && snapshot.settings) {
+      renderDisplays(snapshot);
+      renderLibrary(snapshot.library);
     }
     musicState.active = isMusicActiveFromStatus(snapshot && snapshot.status);
     renderMusicUi();
