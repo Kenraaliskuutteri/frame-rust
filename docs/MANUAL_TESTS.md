@@ -456,3 +456,8 @@ Needs two displays of the same aspect ratio.
 - [ ] Switch between a video, a scene and a web wallpaper: each dissolves into the next, with no flash of the Windows wallpaper.
 - [ ] With two monitors, apply to all displays and to one: only the changed monitors fade.
 - [ ] Turn Settings → Smooth transition off: wallpapers cut as before.
+
+## Parallax, effect opacity and blend modes
+
+- [ ] Scene 3414858021: the neck and collar are drawn, the date is on one line with the credit under the weekday, and a dark shadow lies beside the raised finger.
+- [ ] Move the mouse over a parallax scene: the layers follow without showing edges.
