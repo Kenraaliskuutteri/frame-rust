@@ -3805,7 +3805,10 @@
   }
 
   // These controls save as soon as they change, so they always show the saved value.
-  const INSTANT_SETTINGS = ["set-start-windows", "set-active-playlist"];
+  const INSTANT_SETTINGS = [
+    "set-start-windows", "set-active-playlist", "set-playlist-interval", "set-playlist-fav",
+    "set-playlist-shuffle",
+  ];
 
   function settingsFields() {
     return [...document.querySelectorAll('input[id^="set-"], select[id^="set-"]')]
@@ -4049,6 +4052,30 @@
       state.appRulesDraft.push({ exe_name: exe, action });
     }
     post({ cmd: "saveAppRules", rules: state.appRulesDraft });
+  }
+
+  // Playlists are opened from the library (#117). Their rotation options apply at once, as the
+  // rest of the panel does.
+  function setPlaylistsOpen(open) {
+    const modal = document.getElementById("playlists-modal");
+    if (modal.hidden === !open) return;
+    if (open) {
+      closeContextMenu();
+      renderPlaylistsManager();
+    }
+    modal.hidden = !open;
+    document.getElementById(open ? "btn-playlists-close" : "btn-playlists").focus();
+  }
+
+  function saveRotation() {
+    post({
+      cmd: "savePlaylists",
+      playlists: state.playlistsDraft,
+      active_playlist_id: state.activePlaylistIdDraft,
+      interval_minutes: Number(document.getElementById("set-playlist-interval").value) || 0,
+      favorites_only: document.getElementById("set-playlist-fav").checked,
+      shuffle: document.getElementById("set-playlist-shuffle").checked,
+    });
   }
 
   function renderPlaylistsManager() {
@@ -5234,6 +5261,15 @@
       });
     });
 
+    document.getElementById("btn-playlists").addEventListener("click", () => setPlaylistsOpen(true));
+    document.getElementById("btn-playlists-close").addEventListener("click", () => setPlaylistsOpen(false));
+    document.getElementById("playlists-modal").addEventListener("click", (e) => {
+      if (e.target.id === "playlists-modal") setPlaylistsOpen(false);
+    });
+    for (const id of ["set-playlist-interval", "set-playlist-fav", "set-playlist-shuffle"]) {
+      document.getElementById(id).addEventListener("change", saveRotation);
+    }
+
     const startWinToggle = document.getElementById("set-start-windows");
     if (startWinToggle) {
       startWinToggle.addEventListener("change", () => {
@@ -5245,6 +5281,7 @@
       const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
       const typing = tag === "input" || tag === "textarea" || tag === "select";
       if (e.key === "Escape") {
+        setPlaylistsOpen(false);
         closeContextMenu();
         closeImportMenu();
         toggleNetworkMonitor(false);

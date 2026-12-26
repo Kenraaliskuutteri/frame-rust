@@ -458,7 +458,7 @@
   "settings.syncWindowsWallpaper": "Windows masaüstü duvar kağıdını eşleştir",
   "settings.syncWindowsWallpaperDesc": "Statik Windows duvar kağıdını canlı duvar kağıdının bir karesine ayarlar (kapatıldığında eski haline döner)",
   "settings.tab.playback": "Oynatma ve Kurallar",
-  "settings.tab.playlists": "Çalma Listeleri ve Kısayollar",
+  "settings.tab.hotkeys": "Kısayollar",
   "settings.tab.quality": "Kalite ve Performans",
   "settings.tab.system": "Kitaplık ve Sistem",
   "settings.targetFps": "Hedef FPS",

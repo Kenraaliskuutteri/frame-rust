@@ -430,7 +430,7 @@
   "settings.syncWindowsWallpaper": "مطابقة خلفية سطح المكتب",
   "settings.syncWindowsWallpaperDesc": "تعيين صورة ثابتة من خلفيتك لسطح المكتب (تُستعاد عند الإيقاف)",
   "settings.tab.playback": "التشغيل والقواعد",
-  "settings.tab.playlists": "القوائم والاختصارات",
+  "settings.tab.hotkeys": "الاختصارات",
   "settings.tab.quality": "الجودة والأداء",
   "settings.tab.system": "المكتبة والنظام",
   "settings.targetFps": "معدل الإطارات المستهدف",

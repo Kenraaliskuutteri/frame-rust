@@ -2407,9 +2407,21 @@ impl UiApp {
             UiRequest::SavePlaylists {
                 playlists,
                 active_playlist_id,
+                interval_minutes,
+                favorites_only,
+                shuffle,
             } => {
                 self.settings.playlists = playlists;
                 self.settings.active_playlist_id = active_playlist_id;
+                if let Some(mins) = interval_minutes {
+                    self.set_playlist_interval(mins);
+                }
+                if let Some(favorites_only) = favorites_only {
+                    self.settings.playlist_favorites_only = favorites_only;
+                }
+                if let Some(shuffle) = shuffle {
+                    self.settings.playlist_shuffle = shuffle;
+                }
                 self.settings.sanitize();
                 let save_res = self.settings.save(&self.config_path);
                 let toast = match save_res {
@@ -2848,15 +2860,7 @@ impl UiApp {
                     self.settings.check_for_updates = upd_chk;
                 }
                 if let Some(mins) = playlist_interval_minutes {
-                    let mins = mins.min(1440);
-                    // Saving the form resends the interval; only a change restarts it.
-                    if mins != self.settings.playlist_interval_minutes {
-                        let own = &self.settings.monitor_playlists;
-                        self.playlist_last_cycles.retain(|key, _| {
-                            own.get(key).is_some_and(|c| c.interval_minutes.is_some())
-                        });
-                    }
-                    self.settings.playlist_interval_minutes = mins;
+                    self.set_playlist_interval(mins);
                 }
                 if let Some(fav_only) = playlist_favorites_only {
                     self.settings.playlist_favorites_only = fav_only;
@@ -3870,6 +3874,17 @@ impl UiApp {
             pl.items.retain(|k| k != norm);
         }
         self.unassign_wallpaper(norm);
+    }
+
+    fn set_playlist_interval(&mut self, mins: u32) {
+        let mins = mins.min(1440);
+        // Saving the form resends the interval; only a change restarts it.
+        if mins != self.settings.playlist_interval_minutes {
+            let own = &self.settings.monitor_playlists;
+            self.playlist_last_cycles
+                .retain(|key, _| own.get(key).is_some_and(|c| c.interval_minutes.is_some()));
+        }
+        self.settings.playlist_interval_minutes = mins;
     }
 
     /// Moves every rotating display on to its next wallpaper (see [`rotation_targets`]).
