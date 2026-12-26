@@ -992,9 +992,10 @@ pub fn build_library_items(
     let mut previews = HashMap::new();
     let mut seen_norm: std::collections::HashSet<String> = std::collections::HashSet::new();
 
-    for entry in &scan.entries {
+    // Each item asks the file system a few things; a large library does that on a few threads.
+    let built = frame_scene::parallel_map(&scan.entries, |entry| {
         if settings.is_hidden(&entry.dir) {
-            continue;
+            return None;
         }
         let norm_key = normalize_wallpaper_key(&entry.dir);
         let key = stable_wallpaper_key(&norm_key);
@@ -1006,14 +1007,13 @@ pub fn build_library_items(
             && entry.entry_file.is_file()
             && crate::protocol::is_video_preview_path(&entry.entry_file))
         .then_some(entry.entry_file.as_path());
-        let (preview_url, preview_thumb_url, preview_is_animated) =
-            if let Some(p) = entry.preview_path.as_deref().or(fallback_video) {
-                previews.insert(key.clone(), p.to_path_buf());
-                let (full, thumb, anim) = format_preview_urls(&key, p);
-                (Some(full), Some(thumb), anim)
-            } else {
-                (None, None, false)
-            };
+        let preview = entry.preview_path.as_deref().or(fallback_video);
+        let (preview_url, preview_thumb_url, preview_is_animated) = if let Some(p) = preview {
+            let (full, thumb, anim) = format_preview_urls(&key, p);
+            (Some(full), Some(thumb), anim)
+        } else {
+            (None, None, false)
+        };
         let item = wallpaper_entry_to_ui(
             &key,
             entry,
@@ -1022,6 +1022,12 @@ pub fn build_library_items(
             preview_is_animated,
             settings,
         );
+        Some((item, preview.map(Path::to_path_buf)))
+    });
+    for (item, preview) in built.into_iter().flatten() {
+        if let Some(preview) = preview {
+            previews.insert(item.key.clone(), preview);
+        }
         seen_norm.insert(item.norm_key.clone());
         items.push(item);
     }

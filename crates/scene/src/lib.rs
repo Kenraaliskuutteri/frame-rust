@@ -30,7 +30,7 @@ pub use files::{
 pub use library::{
     LibraryScanResult, VIDEO_EXTENSIONS, WallpaperLibraryEntry, WallpaperSource,
     is_inside_relative, is_single_wallpaper_project_dir, is_supported_media_wallpaper_file,
-    scan_wallpaper_library,
+    parallel_map, scan_wallpaper_library,
 };
 
 pub use material::{
