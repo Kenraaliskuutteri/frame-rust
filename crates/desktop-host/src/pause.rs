@@ -5,6 +5,8 @@
 use std::collections::HashSet;
 #[cfg(windows)]
 use std::mem::size_of;
+#[cfg(windows)]
+use std::sync::atomic::{AtomicBool, Ordering};
 
 #[cfg(windows)]
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, RECT};
@@ -317,15 +319,31 @@ pub(crate) fn evaluate_pause_states_with_fullscreen(
         .collect()
 }
 
+/// Set while Windows 11's Energy Saver is on. Since 24H2 it has its own notification, and
+/// `GetSystemPowerStatus` only speaks of the older battery saver (#223).
+#[cfg(windows)]
+static ENERGY_SAVER: AtomicBool = AtomicBool::new(false);
+
+/// Records what Windows last said about Energy Saver: an `ENERGY_SAVER_STATUS`, where 0 is off.
+/// Its "standard" value is what the Quick Settings switch gives, so it counts as on.
+#[cfg(windows)]
+pub(crate) fn set_energy_saver_status(status: u32) {
+    ENERGY_SAVER.store(status != 0, Ordering::Release);
+}
+
 #[cfg(windows)]
 fn query_power_flags() -> (bool, bool) {
+    let energy_saver = ENERGY_SAVER.load(Ordering::Acquire);
     let mut status = SYSTEM_POWER_STATUS::default();
     // SAFETY: `status` is valid writable memory for `GetSystemPowerStatus`.
     if unsafe { GetSystemPowerStatus(&mut status) }.is_ok() {
         // `SystemStatusFlag == 1` = Battery Saver ON; `ACLineStatus == 0` = Offline (battery).
-        return (status.SystemStatusFlag == 1, status.ACLineStatus == 0);
+        return (
+            status.SystemStatusFlag == 1 || energy_saver,
+            status.ACLineStatus == 0,
+        );
     }
-    (false, false)
+    (energy_saver, false)
 }
 
 /// Queries live Windows Battery Saver status via `GetSystemPowerStatus`.

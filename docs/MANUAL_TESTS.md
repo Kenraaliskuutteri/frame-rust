@@ -461,3 +461,7 @@ Needs two displays of the same aspect ratio.
 
 - [ ] Scene 3414858021: the neck and collar are drawn, the date is on one line with the credit under the weekday, and a dark shadow lies beside the raised finger.
 - [ ] Move the mouse over a parallax scene: the layers follow without showing edges.
+
+## Energy Saver (#223)
+
+- [ ] With "Pause on battery saver" on, switching Energy saver on in Quick Settings stops the wallpaper within a second, and switching it off resumes it.
