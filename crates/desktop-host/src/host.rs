@@ -10,17 +10,17 @@ use std::time::Duration;
 
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::System::Power::RegisterPowerSettingNotification;
+use windows::Win32::System::Power::{POWERBROADCAST_SETTING, RegisterPowerSettingNotification};
 use windows::Win32::System::RemoteDesktop::{
     NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DEVICE_NOTIFY_WINDOW_HANDLE, DefWindowProcW, DispatchMessageW, GWLP_USERDATA,
-    GetWindowLongPtrW, MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, PM_REMOVE,
-    PeekMessageW, QS_ALLINPUT, RegisterClassW, RegisterWindowMessageW, SetWindowLongPtrW,
-    TranslateMessage, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_INPUT, WM_POWERBROADCAST, WM_QUIT,
-    WM_WTSSESSION_CHANGE, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_OVERLAPPED,
-    WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
+    GetWindowLongPtrW, MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx,
+    PBT_POWERSETTINGCHANGE, PM_REMOVE, PeekMessageW, QS_ALLINPUT, RegisterClassW,
+    RegisterWindowMessageW, SetWindowLongPtrW, TranslateMessage, WM_DISPLAYCHANGE, WM_DPICHANGED,
+    WM_INPUT, WM_POWERBROADCAST, WM_QUIT, WM_WTSSESSION_CHANGE, WNDCLASSW, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW, WS_OVERLAPPED, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
 };
 use windows::core::{GUID, PCWSTR};
 
@@ -45,6 +45,9 @@ pub use crate::{DesktopHostConfig, HostFrameEvents};
 
 /// `GUID_POWER_SAVING_STATUS` (`{E00958C0-C213-4ACE-AC77-FECCED2EEEA5}`).
 const GUID_POWER_SAVING_STATUS: GUID = GUID::from_u128(0xE009_58C0_C213_4ACE_AC77_FECC_ED2E_EEA5);
+
+/// `GUID_ENERGY_SAVER_STATUS`, Windows 11 24H2 and later. Older versions never send it.
+const GUID_ENERGY_SAVER_STATUS: GUID = GUID::from_u128(0x550E_8400_E29B_41D4_A716_4466_5544_0000);
 
 static OBSERVER_CLASS_COUNTER: AtomicUsize = AtomicUsize::new(1);
 
@@ -91,6 +94,7 @@ pub struct DesktopHost {
     _observer_class: WindowClassGuard,
     _wts_guard: Option<WtsSessionNotifyGuard>,
     _power_guard: Option<PowerNotifyGuard>,
+    _energy_saver_guard: Option<PowerNotifyGuard>,
     _synthetic_host: Option<Synthetic24h2Host>,
     flags: Box<ObserverFlags>,
     last_cursor: Option<CursorSnapshot>,
@@ -190,6 +194,18 @@ impl DesktopHost {
             .map(|h| PowerNotifyGuard::from_raw(h))
         };
 
+        // Windows sends the current value right after the registration.
+        // SAFETY: Registering `observer_hwnd` for `GUID_ENERGY_SAVER_STATUS`; cleaned up via RAII guard.
+        let energy_saver_guard = unsafe {
+            RegisterPowerSettingNotification(
+                windows::Win32::Foundation::HANDLE(observer_hwnd.raw().0),
+                &GUID_ENERGY_SAVER_STATUS,
+                DEVICE_NOTIFY_WINDOW_HANDLE,
+            )
+            .ok()
+            .map(|h| PowerNotifyGuard::from_raw(h))
+        };
+
         let mut windows = Vec::with_capacity(monitors.len());
         for mon in monitors {
             let win = WallpaperWindow::create_embedded_with_visibility(
@@ -213,6 +229,7 @@ impl DesktopHost {
             _observer_class: observer_class,
             _wts_guard: wts_guard,
             _power_guard: power_guard,
+            _energy_saver_guard: energy_saver_guard,
             _synthetic_host: synthetic_host,
             flags,
             last_cursor: None,
@@ -660,6 +677,21 @@ unsafe extern "system" fn observer_wnd_proc(
                     }
                 }
                 WM_POWERBROADCAST => {
+                    if wparam.0 == PBT_POWERSETTINGCHANGE as usize && lparam.0 != 0 {
+                        // SAFETY: For `PBT_POWERSETTINGCHANGE`, `lparam` points to a
+                        // `POWERBROADCAST_SETTING` that is valid while the message is handled.
+                        let setting = unsafe { &*(lparam.0 as *const POWERBROADCAST_SETTING) };
+                        if setting.PowerSetting == GUID_ENERGY_SAVER_STATUS
+                            && setting.DataLength as usize >= std::mem::size_of::<u32>()
+                        {
+                            // SAFETY: `Data` holds `DataLength` bytes, at least the four of the
+                            // status, with no promise about their alignment.
+                            let status = unsafe {
+                                std::ptr::read_unaligned(setting.Data.as_ptr().cast::<u32>())
+                            };
+                            crate::pause::set_energy_saver_status(status);
+                        }
+                    }
                     flags.power_changed.store(true, Ordering::Release);
                 }
                 WM_WTSSESSION_CHANGE => {
