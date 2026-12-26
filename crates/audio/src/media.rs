@@ -21,6 +21,7 @@ use windows::Storage::Streams::DataReader;
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
 
 use crate::cover::MediaCover;
+mod spotify;
 pub use crate::media_types::{
     MediaMetadataSnapshot, MediaPlaybackState, MediaSourceFilter, MediaTransportCommand,
 };
@@ -311,6 +312,7 @@ fn smtc_worker_loop(
     let _com = ComMtaGuard::enter();
     let mut manager = request_smtc_manager(stop_flag);
     let mut last_sent = MediaMetadataSnapshot::default();
+    let mut spotify = spotify::TitleFallback::default();
     let mut art_cache = ArtworkCache::default();
     let mut cover: Option<Arc<MediaCover>> = None;
     let mut initialized = false;
@@ -360,7 +362,9 @@ fn smtc_worker_loop(
         }
         snap.cover.clone_from(&cover);
 
-        let meta_changed = !initialized || snap.metadata_or_state_differs(&last_sent);
+        let title_changed = spotify.update(&last_sent, &snap, now, spotify::window_caption);
+        let meta_changed =
+            !initialized || title_changed || snap.metadata_or_state_differs(&last_sent);
         let timeline_changed = !initialized
             || (snap.position_sec - last_sent.position_sec).abs() >= 0.05
             || (snap.duration_sec - last_sent.duration_sec).abs() >= 0.05
@@ -368,7 +372,9 @@ fn smtc_worker_loop(
 
         if meta_changed || timeline_changed {
             initialized = true;
+            // Keep the raw SMTC key for artwork retries and the next poll.
             last_sent = snap.clone();
+            spotify.apply(&mut snap);
             if let Ok(mut guard) = shared.lock() {
                 guard.snapshot = snap;
                 guard.sampled_at = now;
