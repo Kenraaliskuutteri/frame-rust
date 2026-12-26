@@ -104,10 +104,18 @@
       el("music-btn-apply").disabled = targets.size === 0;
     };
     function add(key, name) {
+      const row = document.createElement("div");
+      row.className = "music-display-row";
+      const text = document.createElement("span");
+      text.textContent = name;
       const label = document.createElement("label");
+      label.className = "win-toggle";
+      const track = document.createElement("span");
+      track.className = "win-toggle-track";
       const input = document.createElement("input");
       input.type = "checkbox";
       input.value = key;
+      input.setAttribute("aria-label", name);
       input.addEventListener("change", () => {
         if (key === "default") targets.clear();
         else targets.delete("default");
@@ -115,8 +123,9 @@
         else targets.delete(key);
         sync();
       });
-      label.append(input, " " + name);
-      group.append(label);
+      label.append(input, track);
+      row.append(text, label);
+      group.append(row);
     }
     add("default", t("displays.allDisplays", "All Displays"));
     if (perDisplay) {
@@ -128,10 +137,10 @@
   function renderLibrary(items) {
     const select = el("music-library");
     const path = musicState.config.backgroundPath;
-    select.replaceChildren(new Option("Use built-in background", ""));
+    select.replaceChildren(new Option(t("music.builtInBackground", "Built-in background"), ""));
     for (const item of items || []) {
       const file = item.musicBackgroundFile || item.path;
-      if (/\.(png|jpe?g|webp|mp4)$/i.test(file)) {
+      if (/\.(png|jpe?g|webp)$/i.test(file)) {
         select.add(new Option(item.title, file));
       }
     }

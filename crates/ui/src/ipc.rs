@@ -661,7 +661,7 @@ pub struct UiWallpaperItem {
     pub source: String,
     /// On-disk wallpaper directory path.
     pub path: String,
-    /// Media file inside an installed project, for the Music background selector.
+    /// Picture or other media file inside an installed project, for the Music background list.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub music_background_file: Option<String>,
     /// Normalized lowercase path key for matching assignments.
@@ -782,7 +782,7 @@ pub struct UiMusicSettingsDto {
     pub visualizer_style: String,
     /// Backdrop style: `"blur"`, `"gradient"`, or `"minimal"`.
     pub backdrop_style: String,
-    /// Local image or MP4 shown behind the Music overlay.
+    /// Local picture shown behind the Music overlay.
     pub background_path: Option<String>,
     /// Sampling radius in pixels.
     pub background_blur: u8,
@@ -1948,13 +1948,13 @@ mod tests {
         ));
 
         let custom: UiRequest = serde_json::from_str(
-            r#"{"cmd":"pickMusicBackground","music":{"backgroundPath":"sky.mp4","backgroundOpacity":64}}"#,
+            r#"{"cmd":"pickMusicBackground","music":{"backgroundPath":"sky.png","backgroundOpacity":64}}"#,
         )
         .unwrap();
         assert!(matches!(
             custom,
             UiRequest::PickMusicBackground { music }
-                if music.background_path.as_deref() == Some("sky.mp4")
+                if music.background_path.as_deref() == Some("sky.png")
                     && music.to_config().background_opacity == 64
                     && music.background_brightness == 75
         ));

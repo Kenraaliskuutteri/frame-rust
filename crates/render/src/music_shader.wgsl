@@ -1,5 +1,5 @@
 struct MusicUniforms {
-    custom: vec4<f32>, // enabled, blur radius, brightness, opacity
+    custom: vec4<f32>, // enabled, unused, brightness, opacity
     res_time_fade: vec4<f32>,   // vw, vh, time_sec, bg_fade
     art_rect: vec4<f32>,        // x, y, size, radius
     prog_rect: vec4<f32>,       // x, y, width, height
@@ -283,21 +283,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     if (u.custom.x > 0.5) {
         let size = vec2<f32>(textureDimensions(t_custom, 0));
         let uv = cover_uv(in.uv, view_aspect, size.x / size.y);
-        var bg = textureSampleLevel(t_custom, s_lin, uv, 0.0);
-        if (u.custom.y > 0.0) {
-            // A normalized 3x3 tent filter. Skip the extra taps at zero blur.
-            let step_uv = u.custom.y / size;
-            bg *= 4.0;
-            for (var i = -1; i <= 1; i++) {
-                for (var j = -1; j <= 1; j++) {
-                    if (i == 0 && j == 0) { continue; }
-                    let offset = vec2<f32>(f32(i), f32(j)) * step_uv;
-                    let weight = select(1.0, 2.0, i == 0 || j == 0);
-                    bg += weight * textureSampleLevel(t_custom, s_lin, uv + offset, 0.0);
-                }
-            }
-            bg /= 16.0;
-        }
+        let bg = textureSampleLevel(t_custom, s_lin, uv, 0.0);
         col = mix(col, bg.rgb * u.custom.z, bg.a * u.custom.w);
     }
 

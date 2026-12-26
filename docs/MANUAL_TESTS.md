@@ -465,3 +465,8 @@ Needs two displays of the same aspect ratio.
 ## Energy Saver (#223)
 
 - [ ] With "Pause on battery saver" on, switching Energy saver on in Quick Settings stops the wallpaper within a second, and switching it off resumes it.
+
+## Music background (#219)
+
+- [ ] Music tab: choose a picture, move blur, brightness and opacity; the wallpaper follows each change. Choosing a backdrop style removes the picture.
+- [ ] With two displays in per-display mode, apply Music to one of them only; Stop leaves other wallpapers running.

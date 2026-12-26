@@ -411,7 +411,6 @@ pub struct MusicRenderer {
     bg_prev: OwnedTexture,
     bg_curr: OwnedTexture,
     custom_view: Option<wgpu::TextureView>,
-    custom_video: Option<(crate::video_tex::VideoTexturePlayer, crate::GpuTexture)>,
     custom_params: [f32; 4],
     art_prev: OwnedTexture,
     art_curr: OwnedTexture,
@@ -659,7 +658,6 @@ impl MusicRenderer {
             bg_prev,
             bg_curr,
             custom_view: None,
-            custom_video: None,
             custom_params: [0.0; 4],
             art_prev,
             art_curr,
@@ -686,55 +684,29 @@ impl MusicRenderer {
         }
     }
 
-    /// Load once per worker, independently of track changes. The view retains its texture.
+    /// Loads the user's background picture, once per worker. `screen_side` is the longer side of
+    /// the largest display: no more of the picture than that is kept.
     pub fn load_background(
         &mut self,
         gpu: &GpuContext,
         settings: &frame_scene::MusicWallpaperConfig,
+        screen_side: u32,
     ) -> Result<(), String> {
-        use std::io::Read;
         let Some(path) = settings.background_path.as_deref() else {
             return Ok(());
         };
-        let path = std::path::Path::new(path);
-        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
-        let video = ext.eq_ignore_ascii_case("mp4");
-        let limit = if video { 128 } else { 32 } * 1024 * 1024;
-        let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
-        let meta = file.metadata().map_err(|e| e.to_string())?;
-        if !meta.is_file() || meta.len() > limit {
-            return Err("Invalid or oversized Music background".into());
-        }
-        let mut bytes = Vec::new();
-        file.take(limit + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|e| e.to_string())?;
-        if bytes.len() as u64 > limit {
-            return Err("Music background exceeds size limit".into());
-        }
-        let (view, player) = if video {
-            let (player, texture) = crate::video_tex::VideoTexturePlayer::from_mp4_bytes(
-                gpu,
-                &bytes,
-                0,
-                "music-video",
-                Some(1920),
-            )?;
-            (texture.view.clone(), Some((player, texture)))
-        } else {
-            let image = decode_thumbnail_bounded(&bytes)
-                .ok_or("Unsupported or oversized Music image")?
-                .into_rgba8();
-            let (w, h) = image.dimensions();
-            let tex = create_rgba_texture(gpu.device(), w, h, "music-image");
-            write_rgba_texture(gpu.queue(), &tex._texture, w, h, &image);
-            (tex.view, None)
-        };
-        self.custom_view = Some(view);
-        self.custom_video = player;
+        let image = background_picture(
+            std::path::Path::new(path),
+            screen_side,
+            settings.background_blur,
+        )?;
+        let (w, h) = image.dimensions();
+        let tex = create_rgba_texture(gpu.device(), w, h, "music-image");
+        write_rgba_texture(gpu.queue(), &tex._texture, w, h, &image);
+        self.custom_view = Some(tex.view);
         self.custom_params = [
             1.0,
-            f32::from(settings.background_blur),
+            0.0,
             f32::from(settings.background_brightness) / 100.0,
             f32::from(settings.background_opacity) / 100.0,
         ];
@@ -819,7 +791,7 @@ impl MusicRenderer {
                 self.config.backdrop,
                 MusicBackdropStyle::Blur | MusicBackdropStyle::Gradient
             );
-        self.custom_video.is_some() || trans_active || ease_moving || viz_active || mesh_breathing
+        trans_active || ease_moving || viz_active || mesh_breathing
     }
 
     /// Returns `true` when playback is actively running.
@@ -1004,10 +976,6 @@ impl MusicRenderer {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("music-frame-encoder"),
             });
-        if let Some((player, texture)) = &self.custom_video {
-            player.request_time(time_sec);
-            player.upload_ready(gpu, &mut encoder, texture);
-        }
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("music-frame-pass"),
@@ -1768,6 +1736,34 @@ fn decode_thumbnail_bounded(raw: &[u8]) -> Option<image::DynamicImage> {
     reader.decode().ok()
 }
 
+/// Reads the background picture at `path`, made no larger than `screen_side` and blurred by
+/// `blur`, whose unit is a pixel of a picture 1920 wide.
+fn background_picture(
+    path: &std::path::Path,
+    screen_side: u32,
+    blur: u8,
+) -> Result<image::RgbaImage, String> {
+    const MAX_BYTES: u64 = 32 * 1024 * 1024;
+    let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
+    if !meta.is_file() || meta.len() > MAX_BYTES {
+        return Err("the background is not a file of at most 32 MB".into());
+    }
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    let mut image =
+        decode_thumbnail_bounded(&bytes).ok_or("unsupported or oversized background picture")?;
+    let side = screen_side.max(640);
+    if image.width().max(image.height()) > side {
+        image = image.resize(side, side, FilterType::Triangle);
+    }
+    let image = image.into_rgba8();
+    Ok(if blur == 0 {
+        image
+    } else {
+        let sigma = f32::from(blur) * image.width() as f32 / 1920.0;
+        image::imageops::fast_blur(&image, sigma)
+    })
+}
+
 fn load_music_fonts() -> (Option<Font>, Option<Font>) {
     // Prefer Segoe UI Semibold / Bold on Windows for crisp Apple-like editorial clarity.
     #[cfg(not(target_os = "linux"))]
@@ -1977,6 +1973,24 @@ const fn sampler_bgl_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_background_picture_is_cut_to_the_screen_and_blurred() {
+        let path = std::env::temp_dir().join(format!("frame-rust-bg-{}.png", std::process::id()));
+        // Black on the left, white on the right.
+        image::RgbaImage::from_fn(2000, 1000, |x, _| {
+            image::Rgba(if x < 1000 { [0, 0, 0, 255] } else { [255; 4] })
+        })
+        .save(&path)
+        .unwrap();
+        let sharp = background_picture(&path, 1280, 0).unwrap();
+        assert_eq!(sharp.dimensions(), (1280, 640));
+        assert_eq!(sharp.get_pixel(620, 320)[0], 0);
+        let soft = background_picture(&path, 1280, 24).unwrap();
+        let edge = soft.get_pixel(640, 320)[0];
+        assert!((40..215).contains(&edge), "the edge is spread: {edge}");
+        std::fs::remove_file(&path).unwrap();
+    }
 
     #[test]
     fn parses_backdrop_and_visualizer_styles() {

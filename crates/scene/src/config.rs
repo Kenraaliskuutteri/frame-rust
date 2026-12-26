@@ -290,9 +290,9 @@ pub struct MusicWallpaperConfig {
     /// Backdrop rendering style: `"blur"`, `"gradient"`, or `"minimal"`.
     #[serde(default = "default_music_backdrop_style")]
     pub backdrop_style: String,
-    /// Local image or MP4 shown behind the Music overlay.
+    /// Local picture shown behind the Music overlay.
     pub background_path: Option<String>,
-    /// Sampling radius in pixels.
+    /// Blur radius in pixels of a picture 1920 wide.
     pub background_blur: u8,
     /// Background brightness percentage.
     pub background_brightness: u8,

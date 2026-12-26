@@ -103,7 +103,13 @@ impl MusicRenderBundle {
         }
 
         let mut renderer = MusicRenderer::new(&gpu, target_format, render_cfg);
-        if let Err(err) = renderer.load_background(&gpu, music) {
+        let screen_side = host
+            .windows()
+            .iter()
+            .map(|w| w.monitor().bounds.width().max(w.monitor().bounds.height()))
+            .max()
+            .unwrap_or(1920);
+        if let Err(err) = renderer.load_background(&gpu, music, screen_side) {
             tracing::warn!("Falling back to the built-in Music background: {err}");
         }
         trim_process_working_set();
