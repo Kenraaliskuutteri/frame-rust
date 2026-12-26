@@ -14,7 +14,7 @@ mod stream_options;
 
 pub use error::{Result, VideoError};
 #[cfg(target_os = "linux")]
-pub use linux::SoftwareVideo;
+pub use linux::{SoftwareVideo, StillPicture, render_still_picture};
 pub use mpv_ffi::MpvLibrary;
 #[cfg(any(windows, target_os = "linux"))]
 pub use mpv_ffi::{

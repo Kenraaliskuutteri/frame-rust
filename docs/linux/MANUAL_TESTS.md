@@ -235,6 +235,15 @@ Use synthetic or locally owned interactive wallpapers for these manual checks.
 | NVIDIA-only systems | Not run |
 | Try on desktop | Headless GNOME 50, virtual displays: go back, keep, timeout, cancel, restart, unplug, crash, full disk. Real monitors and Windows not run. |
 
+## Still pictures
+
+| Step | Expected | Last run |
+| --- | --- | --- |
+| Apply a JPEG, a PNG and a WebP; `pgrep -af still-frame` after 2 s | The picture shows with the colors of the file; no helper is left | GNOME 51, virtual machine: pass |
+| Two displays; set one to scale 1.25, remove one, add it again | The picture is redrawn at the size of each display | GNOME 51, virtual displays: pass |
+| A transparent, a rotated and an animated picture, and one moved in the display settings | Same as before the helper: the player shows them | GNOME 51, virtual machine: identical screenshots |
+| The same on KDE Plasma, Sway and Hyprland | Same results | Not run |
+
 ## Videos inside scenes
 
 Build the test scenes with `ffmpeg`-cut clips packed into `.tex` (`TEXB0004`) files. Check that the video moves; that a stacked transparent video costs no decoding after 2 s (one decoder thread set in `top -H`); and that after covering the wallpaper with a fullscreen window and uncovering it, the video resumes.

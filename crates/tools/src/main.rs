@@ -22,6 +22,8 @@ mod play_limit;
 mod present_stall;
 #[cfg(windows)]
 mod stall_watch;
+#[cfg(target_os = "linux")]
+mod still_picture;
 #[cfg(any(windows, target_os = "linux"))]
 mod stream;
 mod transition;
@@ -128,6 +130,8 @@ fn main() -> ExitCode {
         "run-color" => cmd_run_color(&args[1..]),
         #[cfg(any(windows, target_os = "linux"))]
         "run-video" => cmd_run_video(&args[1..]),
+        #[cfg(target_os = "linux")]
+        "still-frame" => still_picture::cmd_still_frame(&args[1..]),
         #[cfg(any(windows, target_os = "linux"))]
         "video-thumb" => cmd_video_thumb(&args[1..]),
         #[cfg(any(windows, target_os = "linux"))]
@@ -1114,9 +1118,6 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
             own_music::OwnMusic::start(flag_args, muted || synthetic),
         );
     };
-    // Linux has no WebView2 media path: libmpv plays videos, GIFs and still images.
-    #[cfg(target_os = "linux")]
-    let mpv_lib = MpvLibrary::load(mpv_dll).map_err(|e| e.to_string())?;
     let stop = install_ctrlc_flag()?;
 
     // Keep `libmpv` windows visible from creation (`start_hidden: false`): `vo=gpu-next` +
@@ -1172,6 +1173,27 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
         "match windows wallpaper={} lock screen={}",
         saved_settings.sync_windows_wallpaper, saved_settings.sync_windows_lockscreen
     );
+
+    // A picture that never changes needs no player in memory.
+    #[cfg(target_os = "linux")]
+    if mpv_dll.is_none()
+        && still_picture::suits(&media_path, &player_cfg)
+        && let Some(pictures) = still_picture::Pictures::draw(&host, &media_path, scale_str)
+    {
+        let music = own_music::OwnMusic::start(flag_args, muted || synthetic);
+        let session = still_picture::Session {
+            stop: &stop,
+            max_seconds,
+            ready_event: ready_event.as_deref(),
+            other_audio: (watch_other_audio && music.is_some()).then(start_other_audio_monitor),
+            music,
+            muted,
+        };
+        return pictures.run(&mut host, session);
+    }
+    // Linux has no WebView2 media path: libmpv plays videos, GIFs and all other pictures.
+    #[cfg(target_os = "linux")]
+    let mpv_lib = MpvLibrary::load(mpv_dll).map_err(|e| e.to_string())?;
 
     let mut players: HashMap<String, VideoPlayer> = HashMap::new();
     // Single-decoder sharing across compatible displays (#85) — active in both Clone mode and

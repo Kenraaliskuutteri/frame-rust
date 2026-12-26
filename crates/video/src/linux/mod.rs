@@ -11,6 +11,7 @@ mod loop_guard;
 mod render;
 mod shm;
 mod software;
+mod still;
 
 use std::ffi::c_void;
 use std::path::Path;
@@ -21,6 +22,7 @@ use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, Raw
 pub(crate) use hwdec::set_high_performance;
 pub(crate) use render::RenderThread;
 pub use software::SoftwareVideo;
+pub use still::{StillPicture, render_still_picture};
 
 use crate::error::{Result, VideoError};
 use crate::mpv_ffi::{MpvHandle, MpvLibrary};

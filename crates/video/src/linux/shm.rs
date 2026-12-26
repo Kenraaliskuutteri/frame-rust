@@ -26,7 +26,7 @@ fn render_error(err: impl std::fmt::Display) -> VideoError {
     VideoError::Render(format!("Plasma video buffers: {err}"))
 }
 
-fn layout(width: u32, height: u32) -> Result<(i32, i32)> {
+pub(super) fn layout(width: u32, height: u32) -> Result<(i32, i32)> {
     let stride = width
         .checked_mul(4)
         .ok_or_else(|| render_error("stride overflow"))?;
