@@ -150,12 +150,21 @@
     select.value = path || "";
   }
 
+  // The part of a slider left of its thumb is painted from `--pct`.
+  function fillSlider(slider) {
+    const min = Number(slider.min);
+    const share = (Number(slider.value) - min) / (Number(slider.max) - min);
+    slider.style.setProperty("--pct", `${share * 100}%`);
+  }
+
   function renderMusicUi() {
     const c = musicState.config;
     el("music-custom").hidden = !c.backgroundPath;
     el("music-library").value = c.backgroundPath || "";
     for (const [id, key] of Object.entries(adjustments)) {
-      if (c[key] != null) el("music-" + id).value = c[key];
+      const slider = el("music-" + id);
+      if (c[key] != null) slider.value = c[key];
+      fillSlider(slider);
     }
     renderPivot("music-source-pivot", "data-music-source", c.sourceFilter);
     renderPivot("music-viz-style-pivot", "data-music-viz-style", c.visualizerStyle);
@@ -263,6 +272,7 @@
       saveMusicSettings();
     });
     for (const [id, key] of Object.entries(adjustments)) {
+      el("music-" + id).addEventListener("input", event => fillSlider(event.target));
       el("music-" + id).addEventListener("change", event => {
         musicState.config[key] = Number(event.target.value);
         saveMusicSettings();
