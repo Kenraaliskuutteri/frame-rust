@@ -187,6 +187,13 @@
               <span id="lib-filter-label" data-i18n="filter.results">Filter Results</span>
             </button>
 
+            <button class="filter-toggle-btn" id="btn-playlists" aria-haspopup="dialog">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+                <path d="M2 4H10M2 8H10M2 12H7M11 9.5L14.5 12L11 14.5Z" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span data-i18n="settings.playlists">Playlists</span>
+            </button>
+
             <div class="toolbar-spacer"></div>
 
             <select class="win-select" id="sort-select" aria-label="Sort wallpapers" data-i18n-aria-label="library.sortAria">
@@ -956,7 +963,7 @@
           <nav class="settings-subnav" id="settings-subnav" role="tablist" aria-label="Settings Categories" data-i18n-aria-label="settings.categoriesAria">
             <button class="settings-subtab is-active" data-settings-tab="quality" role="tab" aria-selected="true" data-i18n="settings.tab.quality">Quality &amp; Performance</button>
             <button class="settings-subtab" data-settings-tab="playback" role="tab" aria-selected="false" data-i18n="settings.tab.playback">Playback &amp; Rules</button>
-            <button class="settings-subtab" data-settings-tab="playlists" role="tab" aria-selected="false" data-i18n="settings.tab.playlists">Playlists &amp; Hotkeys</button>
+            <button class="settings-subtab" data-settings-tab="playlists" role="tab" aria-selected="false" data-i18n="settings.tab.hotkeys">Hotkeys</button>
             <button class="settings-subtab" data-settings-tab="system" role="tab" aria-selected="false" data-i18n="settings.tab.system">Library &amp; System</button>
           </nav>
 
@@ -1322,83 +1329,6 @@
           </section>
 
           <section class="settings-pane" data-settings-pane="playlists" hidden>
-          <div class="settings-group-label" data-i18n="settings.group.playlists">Custom Playlists</div>
-          <div class="settings-stack">
-            <div class="win-setting-card is-column">
-              <div class="setting-row-top">
-                <div>
-                  <div class="setting-title" data-i18n="settings.playlists">Playlists</div>
-                  <div class="setting-desc" data-i18n="settings.playlistsDesc">Add wallpapers from the inspector or right-click menu</div>
-                </div>
-                <button class="win-btn" id="btn-next-wallpaper-now" data-i18n="settings.nextWallpaperNow">Next Wallpaper Now</button>
-              </div>
-              <div class="rule-add-row">
-                <input type="text" id="playlist-new-name" class="win-input" placeholder="New playlist name (e.g. Night Chill, 4K Nature)…" data-i18n-placeholder="settings.playlistPlaceholder" spellcheck="false" />
-                <button class="win-btn-accent" id="btn-create-playlist" data-i18n="settings.createPlaylist">Create Playlist</button>
-              </div>
-              <div class="playlist-active-row">
-                <label for="set-active-playlist" class="setting-desc" data-i18n="settings.activeRotationSource">Active rotation source:</label>
-                <select id="set-active-playlist" class="win-select"></select>
-              </div>
-              <ul class="dir-list" id="playlists-list"></ul>
-            </div>
-
-            <div class="win-setting-card is-column" id="per-display-playlists-card" hidden>
-              <div class="setting-row-top">
-                <div>
-                  <div class="setting-title" data-i18n="settings.perDisplayPlaylists">Per-display playlists</div>
-                  <div class="setting-desc" data-i18n="settings.perDisplayPlaylistsDesc">Assign a separate playlist and rotation timer to each display. Displays sharing the same playlist still rotate independently.</div>
-                </div>
-              </div>
-              <div class="per-display-playlists-list" id="per-display-playlists-list"></div>
-            </div>
-          </div>
-
-          <div class="settings-group-label" data-i18n="settings.group.autoCycle">Playlist Auto-Cycle</div>
-          <div class="settings-stack">
-            <div class="win-setting-card">
-              <div class="setting-lead">
-                <svg class="setting-ico" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.35">
-                  <circle cx="9" cy="9" r="6.2"/><path d="M9 5.5V9.2L11.8 10.8" stroke-linecap="round"/>
-                </svg>
-                <div>
-                  <div class="setting-title" data-i18n="settings.rotateAuto">Rotate wallpaper automatically</div>
-                </div>
-              </div>
-              <select id="set-playlist-interval" class="win-select">
-                <option value="0" data-i18n="settings.rotate.off">Off</option>
-                <option value="5" data-i18n="settings.rotate.5">Every 5 minutes</option>
-                <option value="15" data-i18n="settings.rotate.15">Every 15 minutes</option>
-                <option value="30" data-i18n="settings.rotate.30">Every 30 minutes</option>
-                <option value="60" data-i18n="settings.rotate.60">Every 1 hour</option>
-              </select>
-            </div>
-
-            <div class="win-setting-card">
-              <div class="setting-lead">
-                <svg class="setting-ico" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.35">
-                  <path d="M9 2.6L11 6.7L15.4 7.3L12.2 10.4L13 14.8L9 12.7L5 14.8L5.8 10.4L2.6 7.3L7 6.7L9 2.6Z" stroke-linejoin="round"/>
-                </svg>
-                <div>
-                  <div class="setting-title" data-i18n="settings.favoritesOnly">Favorites only when no playlist is active</div>
-                </div>
-              </div>
-              <label class="win-toggle"><input type="checkbox" id="set-playlist-fav" /><span class="win-toggle-track"></span></label>
-            </div>
-
-            <div class="win-setting-card">
-              <div class="setting-lead">
-                <svg class="setting-ico" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.35">
-                  <path d="M3 5.5H6L12 12.5H15M15 5.5H12L10.2 7.6M3 12.5H6L7.8 10.4" stroke-linecap="round"/>
-                </svg>
-                <div>
-                  <div class="setting-title" data-i18n="settings.shuffleOrder">Shuffle order</div>
-                </div>
-              </div>
-              <label class="win-toggle"><input type="checkbox" id="set-playlist-shuffle" /><span class="win-toggle-track"></span></label>
-            </div>
-          </div>
-
           <div class="settings-group-label" data-i18n="settings.group.hotkeys">Global Keyboard Shortcuts</div>
           <div class="settings-stack">
             <div class="win-setting-card">
@@ -1868,6 +1798,91 @@
   </div>
 
   <!-- Native Windows 11 Update Modal Dialog (Version Diff, Release Notes, Live Download Progress Bar) -->
+  <div class="modal-backdrop" id="playlists-modal" hidden role="dialog" aria-modal="true" aria-labelledby="pl-dialog-title">
+    <div class="pl-dialog">
+      <div class="pl-dialog-head">
+        <h2 class="upd-dialog-title" id="pl-dialog-title" data-i18n="settings.playlists">Playlists</h2>
+        <button class="upd-close-btn" id="btn-playlists-close" aria-label="Close" data-i18n-aria-label="common.close">&times;</button>
+      </div>
+      <div class="settings-group-label" data-i18n="settings.group.playlists">Custom Playlists</div>
+      <div class="settings-stack">
+        <div class="win-setting-card is-column">
+          <div class="setting-row-top">
+            <div>
+              <div class="setting-title" data-i18n="settings.playlists">Playlists</div>
+              <div class="setting-desc" data-i18n="settings.playlistsDesc">Add wallpapers from the inspector or right-click menu</div>
+            </div>
+            <button class="win-btn" id="btn-next-wallpaper-now" data-i18n="settings.nextWallpaperNow">Next Wallpaper Now</button>
+          </div>
+          <div class="rule-add-row">
+            <input type="text" id="playlist-new-name" class="win-input" placeholder="New playlist name (e.g. Night Chill, 4K Nature)…" data-i18n-placeholder="settings.playlistPlaceholder" spellcheck="false" />
+            <button class="win-btn-accent" id="btn-create-playlist" data-i18n="settings.createPlaylist">Create Playlist</button>
+          </div>
+          <div class="playlist-active-row">
+            <label for="set-active-playlist" class="setting-desc" data-i18n="settings.activeRotationSource">Active rotation source:</label>
+            <select id="set-active-playlist" class="win-select"></select>
+          </div>
+          <ul class="dir-list" id="playlists-list"></ul>
+        </div>
+
+        <div class="win-setting-card is-column" id="per-display-playlists-card" hidden>
+          <div class="setting-row-top">
+            <div>
+              <div class="setting-title" data-i18n="settings.perDisplayPlaylists">Per-display playlists</div>
+              <div class="setting-desc" data-i18n="settings.perDisplayPlaylistsDesc">Assign a separate playlist and rotation timer to each display. Displays sharing the same playlist still rotate independently.</div>
+            </div>
+          </div>
+          <div class="per-display-playlists-list" id="per-display-playlists-list"></div>
+        </div>
+      </div>
+
+      <div class="settings-group-label" data-i18n="settings.group.autoCycle">Playlist Auto-Cycle</div>
+      <div class="settings-stack">
+        <div class="win-setting-card">
+          <div class="setting-lead">
+            <svg class="setting-ico" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.35">
+              <circle cx="9" cy="9" r="6.2"/><path d="M9 5.5V9.2L11.8 10.8" stroke-linecap="round"/>
+            </svg>
+            <div>
+              <div class="setting-title" data-i18n="settings.rotateAuto">Rotate wallpaper automatically</div>
+            </div>
+          </div>
+          <select id="set-playlist-interval" class="win-select">
+            <option value="0" data-i18n="settings.rotate.off">Off</option>
+            <option value="5" data-i18n="settings.rotate.5">Every 5 minutes</option>
+            <option value="15" data-i18n="settings.rotate.15">Every 15 minutes</option>
+            <option value="30" data-i18n="settings.rotate.30">Every 30 minutes</option>
+            <option value="60" data-i18n="settings.rotate.60">Every 1 hour</option>
+          </select>
+        </div>
+
+        <div class="win-setting-card">
+          <div class="setting-lead">
+            <svg class="setting-ico" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.35">
+              <path d="M9 2.6L11 6.7L15.4 7.3L12.2 10.4L13 14.8L9 12.7L5 14.8L5.8 10.4L2.6 7.3L7 6.7L9 2.6Z" stroke-linejoin="round"/>
+            </svg>
+            <div>
+              <div class="setting-title" data-i18n="settings.favoritesOnly">Favorites only when no playlist is active</div>
+            </div>
+          </div>
+          <label class="win-toggle"><input type="checkbox" id="set-playlist-fav" /><span class="win-toggle-track"></span></label>
+        </div>
+
+        <div class="win-setting-card">
+          <div class="setting-lead">
+            <svg class="setting-ico" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.35">
+              <path d="M3 5.5H6L12 12.5H15M15 5.5H12L10.2 7.6M3 12.5H6L7.8 10.4" stroke-linecap="round"/>
+            </svg>
+            <div>
+              <div class="setting-title" data-i18n="settings.shuffleOrder">Shuffle order</div>
+            </div>
+          </div>
+          <label class="win-toggle"><input type="checkbox" id="set-playlist-shuffle" /><span class="win-toggle-track"></span></label>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-backdrop" id="update-modal" hidden role="dialog" aria-modal="true" aria-labelledby="upd-modal-title">
     <div class="upd-dialog">
       <div class="upd-dialog-head">

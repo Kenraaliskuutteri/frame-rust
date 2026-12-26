@@ -162,6 +162,15 @@ pub enum UiRequest {
         /// Currently selected active playlist ID (`None` = All / Favorites).
         #[serde(default)]
         active_playlist_id: Option<String>,
+        /// Minutes between wallpapers, when changed (`0` = off).
+        #[serde(default)]
+        interval_minutes: Option<u32>,
+        /// Rotate through favorites only while no playlist is active, when changed.
+        #[serde(default)]
+        favorites_only: Option<bool>,
+        /// Rotate in random order, when changed.
+        #[serde(default)]
+        shuffle: Option<bool>,
     },
     /// Persist the folders the library is sorted into.
     SaveFolders {

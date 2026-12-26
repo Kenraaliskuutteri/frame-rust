@@ -459,7 +459,7 @@
   "settings.syncWindowsWallpaper": "同步 Windows 静态桌面壁纸",
   "settings.syncWindowsWallpaperDesc": "将 Windows 静态壁纸设为当前动态壁纸的静态画面（关闭时恢复原壁纸）",
   "settings.tab.playback": "播放和规则",
-  "settings.tab.playlists": "播放列表和快捷键",
+  "settings.tab.hotkeys": "快捷键",
   "settings.tab.quality": "画质和性能",
   "settings.tab.system": "壁纸库和系统",
   "settings.targetFps": "目标帧率",

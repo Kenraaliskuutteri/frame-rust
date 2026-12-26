@@ -493,7 +493,7 @@
   "settings.syncWindowsWallpaper": "Sincronizar fondo de escritorio de Windows",
   "settings.syncWindowsWallpaperDesc": "Establece una imagen estática del fondo animado como fondo de Windows (se restaura al desactivar).",
   "settings.tab.playback": "Reproducción y reglas",
-  "settings.tab.playlists": "Listas y atajos",
+  "settings.tab.hotkeys": "Atajos",
   "settings.tab.quality": "Calidad y rendimiento",
   "settings.tab.system": "Biblioteca y sistema",
   "settings.targetFps": "Frecuencia de fotogramas objetivo",

@@ -594,7 +594,7 @@
   "settings.syncWindowsWallpaper": "Менять фон рабочего стола Windows",
   "settings.syncWindowsWallpaperDesc": "Ставить фоном Windows кадр живых обоев (при выключении вернётся прежний фон)",
   "settings.tab.playback": "Воспроизведение и правила",
-  "settings.tab.playlists": "Плейлисты и клавиши",
+  "settings.tab.hotkeys": "Горячие клавиши",
   "settings.tab.quality": "Качество и производительность",
   "settings.tab.system": "Библиотека и система",
   "settings.targetFps": "Частота кадров",
