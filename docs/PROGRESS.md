@@ -260,6 +260,9 @@
   - Private memory on the laptop above (headless GNOME, before to after): 4K HEVC 154 to 83 MB, 1080p H.264 79 to 46 MB, still image 89 to 69 MB, first opening of the manager 290 to 172 MB; frame rate unchanged. Not measured: AMD, NVDEC, real monitors, load time.
 - **Linux port: upstream v2.5.1**:
   - Per-display playlists, the color controls, the scaling quality and hiding wallpapers work on Linux. A display with its own playlist also rotates while another display is the default. The switches for the static Windows desktop and lock screen picture are hidden on Linux.
+- **Linux port: less CPU and memory** (2026-12-26):
+  - A still picture is drawn once by a short-lived `still-frame` helper (libmpv's software renderer) and shown from a `wl_shm` buffer, so no player stays loaded: about 123 MB to 25 MB (PSS) on an Intel GPU, 262 MB to 22 MB with software rendering, and 22 instead of 133 wake-ups a second. Animated, transparent, rotated, HDR or adjusted pictures still use the player.
+  - `DesktopHost::wait_for_frame` sleeps once per frame instead of in 8 ms slices, and idle waits check the socket every 50 ms.
 - **Linux port: README, shortcut answer**:
   - The README covers the Linux download, limits, build steps and measured memory, CPU and GPU use.
   - The answer to GNOME's global shortcut question is kept either way.
