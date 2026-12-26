@@ -1036,6 +1036,64 @@ struct ChildParticleLayer {
     last_count: Cell<u32>,
 }
 
+/// An operator with its parameters parsed once. [`ParticleLayer::step_once`] reads them for every
+/// particle in every step, and most are text (`"0 0 0"`) in the preset.
+#[derive(Clone)]
+struct ParticleOperator {
+    name: String,
+    params: Vec<OperatorParam>,
+}
+
+/// One parameter of a [`ParticleOperator`] in every form an operator may ask for.
+#[derive(Clone)]
+struct OperatorParam {
+    key: String,
+    number: Option<f32>,
+    vector: Option<[f32; 3]>,
+    color: Option<[f32; 3]>,
+    text: Option<String>,
+}
+
+impl ParticleOperator {
+    fn new(entry: &ParticleEntry) -> Self {
+        let params = entry.params.keys().map(|key| OperatorParam {
+            key: key.clone(),
+            number: entry.get_f32(key),
+            vector: entry.get_vec3(key),
+            color: entry.get_color_rgb(key),
+            text: entry.get_str(key).map(str::to_owned),
+        });
+        Self {
+            name: entry.name.clone(),
+            params: params.collect(),
+        }
+    }
+
+    fn param(&self, key: &str) -> Option<&OperatorParam> {
+        self.params.iter().find(|param| param.key == key)
+    }
+
+    /// Same as [`ParticleEntry::get_f32`].
+    fn get_f32(&self, key: &str) -> Option<f32> {
+        self.param(key)?.number
+    }
+
+    /// Same as [`ParticleEntry::get_vec3`].
+    fn get_vec3(&self, key: &str) -> Option<[f32; 3]> {
+        self.param(key)?.vector
+    }
+
+    /// Same as [`ParticleEntry::get_color_rgb`].
+    fn get_color_rgb(&self, key: &str) -> Option<[f32; 3]> {
+        self.param(key)?.color
+    }
+
+    /// Same as [`ParticleEntry::get_str`].
+    fn get_str(&self, key: &str) -> Option<&str> {
+        self.param(key)?.text.as_deref()
+    }
+}
+
 /// Prepared GPU + CPU particle system attached to a `SceneRenderer`.
 pub struct ParticleLayer {
     /// Human-readable layer name.
@@ -1086,7 +1144,7 @@ pub struct ParticleLayer {
     /// Control point rotations from `instanceoverride.controlpointangle<N>`: `(id, base, track)`.
     cp_angles: Vec<(u32, [f32; 3], Option<TimelineTrack>)>,
     initializers: Vec<ParticleEntry>,
-    operators: Vec<ParticleEntry>,
+    operators: Vec<ParticleOperator>,
     /// Pre-parsed control points `(id, lock_to_pointer, offset)` so the per-particle inner loop
     /// never re-parses `"x y z"` offset strings.
     resolved_cps: Vec<(u32, bool, [f32; 3])>,
@@ -1729,7 +1787,7 @@ impl ParticleLayer {
             emitter_speeds,
             cp_angles,
             initializers: def.initializer,
-            operators: def.operator,
+            operators: def.operator.iter().map(ParticleOperator::new).collect(),
             resolved_cps: def
                 .controlpoint
                 .into_iter()
@@ -2830,11 +2888,7 @@ impl ParticleLayer {
                     "collisionplane" => {
                         let plane_y = op.get_vec3("origin").map_or(0.0, |v| v[1]);
                         let bounce = op.get_f32("bouncefactor").unwrap_or(0.5).clamp(0.0, 2.0);
-                        let behavior = op
-                            .params
-                            .get("behavior")
-                            .and_then(Value::as_str)
-                            .unwrap_or("bounce");
+                        let behavior = op.get_str("behavior").unwrap_or("bounce");
                         if p.pos[1] < plane_y {
                             if behavior.eq_ignore_ascii_case("delete") {
                                 p.age = p.lifetime;
@@ -3468,6 +3522,30 @@ fn mat4_trs(origin: [f32; 3], angles: [f32; 3], scale: [f32; 3]) -> [f32; 16] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_parsed_operator_answers_like_the_preset_entry() {
+        let entry: ParticleEntry = serde_json::from_str(
+            r#"{"id": 3, "name": "movement", "gravity": "0 -9.5 0", "drag": "0.25", "speed": 4,
+                "startvalue": "255 128 0", "behavior": "delete", "broken": "1 x", "flag": true,
+                "none": null}"#,
+        )
+        .expect("entry");
+        let operator = ParticleOperator::new(&entry);
+        assert_eq!(operator.name, entry.name);
+        assert_eq!(operator.get_vec3("gravity"), Some([0.0, -9.5, 0.0]));
+        assert_eq!(operator.get_str("behavior"), Some("delete"));
+        for key in entry.params.keys().map(String::as_str).chain(["missing"]) {
+            assert_eq!(operator.get_f32(key), entry.get_f32(key), "{key}");
+            assert_eq!(operator.get_vec3(key), entry.get_vec3(key), "{key}");
+            assert_eq!(
+                operator.get_color_rgb(key),
+                entry.get_color_rgb(key),
+                "{key}"
+            );
+            assert_eq!(operator.get_str(key), entry.get_str(key), "{key}");
+        }
+    }
 
     #[test]
     fn particles_take_their_places_in_line_as_in_wallpaper_engine() {
