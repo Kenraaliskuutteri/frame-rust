@@ -676,7 +676,7 @@ fn other_audio_thread_main(
 }
 
 /// `.exe` basename of a running process, if it can be queried.
-fn process_exe_name(pid: u32) -> Option<String> {
+pub(crate) fn process_exe_name(pid: u32) -> Option<String> {
     // SAFETY: `OpenProcess` returns an owned handle that `Owned` closes on drop.
     let process =
         unsafe { Owned::new(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?) };
