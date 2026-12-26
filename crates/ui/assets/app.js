@@ -3887,6 +3887,7 @@
     const pauseFreeMemEl = document.getElementById("set-pause-free-mem");
     if (pauseFreeMemEl) pauseFreeMemEl.checked = Boolean(state.settings.pauseFreeMemory);
     document.getElementById("set-wallpaper-cache").checked = Boolean(state.settings.wallpaperCache);
+    document.getElementById("set-smooth-transition").checked = state.settings.smoothTransition !== false;
     const muteOtherEl = document.getElementById("set-mute-other-audio");
     if (muteOtherEl) muteOtherEl.checked = Boolean(state.settings.muteOnOtherAudio);
     const hotkeysEl = document.getElementById("set-global-hotkeys");
@@ -5209,6 +5210,7 @@
         pause_on_battery: document.getElementById("set-pause-battery").checked,
         pause_free_memory: Boolean(document.getElementById("set-pause-free-mem") && document.getElementById("set-pause-free-mem").checked),
         wallpaper_cache: document.getElementById("set-wallpaper-cache").checked,
+        smooth_transition: document.getElementById("set-smooth-transition").checked,
         mute_on_other_audio: document.getElementById("set-mute-other-audio").checked,
         default_monitor: (document.getElementById("set-default-monitor") && document.getElementById("set-default-monitor").value) || "default",
         global_hotkeys_enabled: document.getElementById("set-global-hotkeys").checked,

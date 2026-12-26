@@ -439,6 +439,8 @@
   "settings.update.checkFailed": "frame-rust v{version} · فشل التحقق (لا اتصال أو تجاوز الحد)",
   "settings.update.currentAvailable": "الحالي v{current} · يتوفر التحديث {latest}",
   "settings.update.upToDate": "frame-rust v{version} · محدّث",
+  "settings.smoothTransition": "انتقال سلس",
+  "settings.smoothTransitionDesc": "تظهر الخلفية الجديدة بينما تتلاشى القديمة تدريجيًا بدلًا من استبدالها دفعة واحدة.",
   "settings.wallpaperCache": "إنشاء ذاكرة تخزين مؤقت للخلفية",
   "settings.wallpaperCacheDesc": "مع تفعيل «تحرير ذاكرة الرسوميات عند الإيقاف» تظهر آخر صورة للخلفية فورًا عند تصغير نافذة، بينما يُعاد تحميل المشهد. تحتفظ بأقل من 2 ميغابايت لكل خلفية مستخدمة وتحذفها عند اختيار خلفية أخرى.",
   "settings.wallpaperCacheNeeds": "فعّل «تحرير ذاكرة الرسوميات عند الإيقاف» لاستخدام هذا الخيار.",

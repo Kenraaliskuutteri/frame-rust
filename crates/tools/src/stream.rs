@@ -262,6 +262,7 @@ pub(crate) fn cmd_run_stream(args: &[String]) -> Result<(), String> {
         span_all_monitors: span_all,
     })
     .map_err(|e| crate::host_error(e, parse_str_flag(flag_args, "--monitor")))?;
+    let mut transition = crate::transition::Transition::show(flag_args, &host);
 
     let scaling_quality = if has_flag(flag_args, "--fast-scaling") {
         VideoScalingQuality::Fast
@@ -413,6 +414,7 @@ pub(crate) fn cmd_run_stream(args: &[String]) -> Result<(), String> {
     let mut certificate_reported = false;
 
     while !stop.load(Ordering::Acquire) {
+        transition.tick();
         if let Some(secs) = max_seconds
             && start.elapsed() >= Duration::from_secs(secs)
         {
@@ -567,6 +569,7 @@ pub(crate) fn cmd_run_stream(args: &[String]) -> Result<(), String> {
                             revealed = true;
                             if let Some(ref ev_name) = ready_event {
                                 frame_desktop_host::signal_named_event(ev_name);
+                                transition.begin();
                             }
                             frame_desktop_host::lower_process_priority_below_normal();
                         }
@@ -646,6 +649,7 @@ pub(crate) fn cmd_run_stream(args: &[String]) -> Result<(), String> {
             host.reveal_windows();
             if let Some(ref ev_name) = ready_event {
                 frame_desktop_host::signal_named_event(ev_name);
+                transition.begin();
             }
             frame_desktop_host::lower_process_priority_below_normal();
         }
@@ -661,6 +665,7 @@ pub(crate) fn cmd_run_stream(args: &[String]) -> Result<(), String> {
             host.reveal_windows();
             if let Some(ref ev_name) = ready_event {
                 frame_desktop_host::signal_named_event(ev_name);
+                transition.begin();
             }
             frame_desktop_host::lower_process_priority_below_normal();
         }

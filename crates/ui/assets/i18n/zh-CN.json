@@ -468,6 +468,8 @@
   "settings.update.checkFailed": "frame-rust v{version} · 检查失败（离线或频率受限）",
   "settings.update.currentAvailable": "当前 v{current} · 有可用更新 {latest}",
   "settings.update.upToDate": "frame-rust v{version} · 已是最新",
+  "settings.smoothTransition": "平滑过渡",
+  "settings.smoothTransitionDesc": "新壁纸会在旧壁纸逐渐淡出时显现，而不是瞬间替换。",
   "settings.wallpaperCache": "创建壁纸缓存",
   "settings.wallpaperCacheDesc": "启用“暂停时释放显存”后，最小化窗口时会立即显示壁纸的最后画面，同时重新加载场景。每个正在使用的壁纸占用不到 2 MB，选择其他壁纸时会将其删除。",
   "settings.wallpaperCacheNeeds": "要使用此选项，请先启用“暂停时释放显存”。",

@@ -281,6 +281,7 @@ pub(crate) fn cmd_run_music(args: &[String]) -> Result<(), String> {
         start_hidden: true,
     })
     .map_err(|e| crate::host_error(e, parse_str_flag(args, "--monitor")))?;
+    let mut transition = crate::transition::Transition::show(args, &host);
     let dx12_presentation =
         crate::phase4b::resolve_dx12_presentation(presentation_flag, host.embed_target().mode)?;
 
@@ -376,6 +377,7 @@ pub(crate) fn cmd_run_music(args: &[String]) -> Result<(), String> {
     let (mut prev_lbutton_down, _) = host.poll_left_mouse_button();
 
     while !stop_flag.load(Ordering::Acquire) {
+        transition.tick();
         let ev = loop {
             if stop_flag.load(Ordering::Acquire) {
                 break None;
@@ -632,6 +634,7 @@ pub(crate) fn cmd_run_music(args: &[String]) -> Result<(), String> {
             ready_signaled = true;
             if let Some(ev_name) = ready_event {
                 frame_desktop_host::signal_named_event(ev_name);
+                transition.begin();
             }
         }
         if need_rebuild && !host.windows().is_empty() {

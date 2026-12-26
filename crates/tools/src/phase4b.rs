@@ -813,6 +813,7 @@ pub(crate) fn cmd_run_scene(args: &[String]) -> Result<(), String> {
     };
     let mut host = DesktopHost::new(host_cfg)
         .map_err(|e| crate::host_error(e, parse_str_flag(args, "--monitor")))?;
+    let mut transition = crate::transition::Transition::show(args, &host);
     let dx12_presentation = resolve_dx12_presentation(presentation_flag, host.embed_target().mode)?;
 
     let gpu_cfg = GpuContextConfig {
@@ -976,6 +977,7 @@ pub(crate) fn cmd_run_scene(args: &[String]) -> Result<(), String> {
     let _ = host.take_raw_left_button_events();
 
     'run_loop: while !stop_flag.load(Ordering::Acquire) {
+        transition.tick();
         if let Some(limit) = max_seconds
             && start.elapsed() >= Duration::from_secs(limit)
         {
@@ -1154,6 +1156,7 @@ pub(crate) fn cmd_run_scene(args: &[String]) -> Result<(), String> {
                 }
                 if let Some(ev_name) = ready_event.take() {
                     frame_desktop_host::signal_named_event(&ev_name);
+                    transition.begin();
                 }
                 if !priority_lowered {
                     priority_lowered = true;
@@ -1431,6 +1434,7 @@ pub(crate) fn cmd_run_scene(args: &[String]) -> Result<(), String> {
                 }
                 if let Some(ev_name) = ready_event.take() {
                     frame_desktop_host::signal_named_event(&ev_name);
+                    transition.begin();
                 }
                 if !priority_lowered {
                     priority_lowered = true;

@@ -24,6 +24,7 @@ mod present_stall;
 mod stall_watch;
 #[cfg(any(windows, target_os = "linux"))]
 mod stream;
+mod transition;
 
 #[cfg(any(windows, target_os = "linux"))]
 use std::collections::HashMap;
@@ -1132,6 +1133,7 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
         span_all_monitors: span_all,
     })
     .map_err(|e| host_error(e, parse_str_flag(flag_args, "--monitor")))?;
+    let mut transition = crate::transition::Transition::show(flag_args, &host);
 
     let scaling_quality = if has_flag(flag_args, "--fast-scaling") {
         VideoScalingQuality::Fast
@@ -1283,6 +1285,7 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
             std::thread::sleep(Duration::from_millis(15));
         }
         frame_desktop_host::signal_named_event(ev);
+        transition.begin();
     }
     // Linux windows map with their first frame, so the ready event waits for it.
     #[cfg(target_os = "linux")]
@@ -1312,6 +1315,7 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
     });
 
     while !stop.load(Ordering::Acquire) {
+        transition.tick();
         if let Some(secs) = max_seconds
             && start.elapsed() >= Duration::from_secs(secs)
         {

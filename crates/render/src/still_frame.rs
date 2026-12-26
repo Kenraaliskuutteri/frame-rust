@@ -90,7 +90,7 @@ impl Picture {
 pub struct StillFrame {
     device: IDCompositionDesktopDevice,
     target: IDCompositionTarget,
-    _visual: IDCompositionVisual2,
+    visual: IDCompositionVisual2,
     _surface: IDCompositionSurface,
 }
 
@@ -170,10 +170,34 @@ impl StillFrame {
             Ok(Self {
                 device,
                 target,
-                _visual: visual,
+                visual,
                 _surface: surface,
             })
         }
+    }
+}
+
+impl StillFrame {
+    /// Lets the picture dissolve over `seconds`, showing what the window draws under it. The
+    /// compositor runs the animation; drop the picture once it is over.
+    ///
+    /// # Errors
+    ///
+    /// Fails when Windows refuses the animation.
+    pub fn fade_out(&self, seconds: f32) -> Result<()> {
+        let fade = || -> windows::core::Result<()> {
+            // SAFETY: Composition objects of this device, used on the thread that owns it.
+            unsafe {
+                let opacity = self.device.CreateAnimation()?;
+                opacity.AddCubic(0.0, 1.0, -1.0 / seconds, 0.0, 0.0)?;
+                opacity.End(f64::from(seconds), 0.0)?;
+                let effect = self.device.CreateEffectGroup()?;
+                effect.SetOpacity(&opacity)?;
+                self.visual.SetEffect(&effect)?;
+                self.device.Commit()
+            }
+        };
+        fade().map_err(|e| RenderError::SurfaceCreation(format!("fade: {e}")))
     }
 }
 

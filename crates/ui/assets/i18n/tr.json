@@ -468,6 +468,8 @@
   "settings.update.checkFailed": "frame-rust v{version} · Kontrol başarısız (çevrimdışı veya hız sınırlı)",
   "settings.update.currentAvailable": "Mevcut v{current} · {latest} güncellemesi mevcut",
   "settings.update.upToDate": "frame-rust v{version} · Güncel",
+  "settings.smoothTransition": "Yumuşak geçiş",
+  "settings.smoothTransitionDesc": "Yeni duvar kağıdı eskisinin yerine bir anda geçmek yerine, eskisi yavaşça solarken belirir.",
   "settings.wallpaperCache": "Duvar kağıdı önbelleği oluştur",
   "settings.wallpaperCacheDesc": "\"Duraklatıldığında VRAM'i serbest bırak\" açıkken, bir pencereyi simge durumuna küçülttüğünüzde sahne yeniden yüklenirken duvar kağıdının son görüntüsü hemen görünür. Kullanılan her duvar kağıdı için 2 MB'tan az yer tutar ve başka birini seçtiğinizde siler.",
   "settings.wallpaperCacheNeeds": "Bu seçeneği kullanmak için \"Duraklatıldığında VRAM'i serbest bırak\" ayarını açın.",

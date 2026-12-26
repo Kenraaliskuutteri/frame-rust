@@ -2709,6 +2709,7 @@ impl UiApp {
                 pause_on_battery,
                 pause_free_memory,
                 wallpaper_cache,
+                smooth_transition,
                 mute_on_other_audio,
                 display_mode,
                 default_monitor,
@@ -2777,6 +2778,9 @@ impl UiApp {
                 }
                 if let Some(pfm) = pause_free_memory {
                     self.settings.pause_free_memory = pfm;
+                }
+                if let Some(smooth) = smooth_transition {
+                    self.settings.smooth_transition = smooth;
                 }
                 if let Some(cache) = wallpaper_cache {
                     self.settings.wallpaper_cache = cache;

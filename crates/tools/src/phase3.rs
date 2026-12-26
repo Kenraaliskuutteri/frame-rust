@@ -132,6 +132,7 @@ pub fn cmd_run_web(args: &[String]) -> Result<(), String> {
         span_all_monitors: span_all,
     })
     .map_err(|e| crate::host_error(e, parse_str_flag(flag_args, "--monitor")))?;
+    let mut transition = crate::transition::Transition::show(flag_args, &host);
 
     let muted = has_flag(flag_args, "--mute") || synthetic;
     let render_scale_percent = saved_settings.render_scale_percent;
@@ -184,6 +185,7 @@ pub fn cmd_run_web(args: &[String]) -> Result<(), String> {
         wait_until_presented(&host, &mut views, &stop);
         host.reveal_windows();
         frame_desktop_host::signal_named_event(ev);
+        transition.begin();
     }
     #[cfg(windows)]
     if let Some(ev) = ready_event.as_deref() {
@@ -209,6 +211,7 @@ pub fn cmd_run_web(args: &[String]) -> Result<(), String> {
         }
         host.reveal_windows();
         frame_desktop_host::signal_named_event(ev);
+        transition.begin();
     }
     frame_desktop_host::lower_process_priority_below_normal();
 
@@ -229,6 +232,7 @@ pub fn cmd_run_web(args: &[String]) -> Result<(), String> {
         &stop,
         audio_owner,
         crate::own_music::OwnMusic::start(flag_args, muted),
+        transition,
     )?;
 
     // Strict drop order: drop WebView2 controllers BEFORE destroying parent HWNDs!
@@ -568,6 +572,7 @@ fn run_web_event_loop(
     stop: &Arc<AtomicBool>,
     mut audio_owner: AudioOwner,
     mut own_music: Option<crate::own_music::OwnMusic>,
+    mut transition: crate::transition::Transition,
 ) -> Result<(), String> {
     let start = Instant::now();
     let pause_poll_interval = Duration::from_millis(500);
@@ -593,6 +598,7 @@ fn run_web_event_loop(
     let mut did_post_load_trim = false;
 
     'web_loop: while !stop.load(Ordering::Acquire) {
+        transition.tick();
         if let Some(secs) = max_seconds
             && start.elapsed() >= Duration::from_secs(secs)
         {
