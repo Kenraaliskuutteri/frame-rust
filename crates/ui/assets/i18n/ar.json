@@ -447,6 +447,8 @@
   "settings.weAssetsDesc": "اتركه فارغاً للاكتشاف التلقائي من Steam",
   "settings.weAssetsFolder": "مجلد موارد Wallpaper Engine",
   "settings.weAssetsPlaceholder": "اكتشاف تلقائي من مكتبة Steam",
+  "sort.added": "المضافة حديثًا",
+  "sort.updated": "المحدّثة حديثًا",
   "sort.name": "الاسم",
   "sort.source": "المصدر",
   "sort.type": "الفئة",

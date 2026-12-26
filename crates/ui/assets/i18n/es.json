@@ -510,6 +510,8 @@
   "settings.weAssetsDesc": "Deja en blanco para detectar automáticamente desde Steam",
   "settings.weAssetsFolder": "Carpeta de recursos de Wallpaper Engine",
   "settings.weAssetsPlaceholder": "Detectar automáticamente desde la biblioteca de Steam",
+  "sort.added": "Añadidos recientemente",
+  "sort.updated": "Actualizados recientemente",
   "sort.name": "Nombre",
   "sort.source": "Fuente",
   "sort.type": "Tipo",

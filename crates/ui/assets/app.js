@@ -2234,6 +2234,8 @@
     list.sort((a, b) => {
       if (state.sortBy === "type") return a.wallpaperType.localeCompare(b.wallpaperType) || a.title.localeCompare(b.title);
       if (state.sortBy === "source") return a.source.localeCompare(b.source) || a.title.localeCompare(b.title);
+      if (state.sortBy === "added") return b.addedAt - a.addedAt || a.title.localeCompare(b.title);
+      if (state.sortBy === "updated") return b.updatedAt - a.updatedAt || a.title.localeCompare(b.title);
       return a.title.localeCompare(b.title);
     });
     return list;

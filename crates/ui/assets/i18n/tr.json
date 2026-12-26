@@ -476,6 +476,8 @@
   "settings.weAssetsDesc": "Steam'den otomatik algılamak için boş bırakın",
   "settings.weAssetsFolder": "Wallpaper Engine Varlıklar Klasörü",
   "settings.weAssetsPlaceholder": "Steam kitaplığından otomatik algıla",
+  "sort.added": "Son eklenen",
+  "sort.updated": "Son güncellenen",
   "sort.name": "Ad",
   "sort.source": "Kaynak",
   "sort.type": "Tür",
