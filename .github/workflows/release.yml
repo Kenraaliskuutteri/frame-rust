@@ -112,7 +112,7 @@ jobs:
             dist/SHA256SUMS.txt
           generate_release_notes: true
           # 3.2.0 is checked by hand before it is offered to the in-app updater.
-          prerelease: ${{ github.ref_name == 'v3.3.0' }}
+          prerelease: ${{ github.ref_name == 'v3.4.0' }}
 
   build-linux-release:
     name: Build Linux .deb
@@ -166,7 +166,7 @@ jobs:
             dist/*.deb
             dist/SHA256SUMS-linux.txt
           fail_on_unmatched_files: true
-          prerelease: ${{ github.ref_name == 'v3.3.0' }}
+          prerelease: ${{ github.ref_name == 'v3.4.0' }}
 
   build-arch-release:
     name: Build Arch Linux package
@@ -210,4 +210,4 @@ jobs:
             dist/frame-rust-git-*.pkg.tar.zst
             dist/SHA256SUMS-arch.txt
           fail_on_unmatched_files: true
-          prerelease: ${{ github.ref_name == 'v3.3.0' }}
+          prerelease: ${{ github.ref_name == 'v3.4.0' }}

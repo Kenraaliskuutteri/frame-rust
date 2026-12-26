@@ -40,6 +40,7 @@
 - **`v2.5.0` Release** — Static Windows desktop wallpaper & lock screen still sync with backup/restore (`#57`), per-wallpaper color & tone controls (saturation, hue, brightness, contrast, gamma — `#11`), native low-power `wgpu` Now Playing / Music wallpaper (`#58`), zero-copy D3D11→D3D12 embedded `.tex` video decode on the drawing GPU (`#70`), zero-copy D3D11 Blt-model presentation (`--presentation blt`, `#30`), full-resolution static texture preservation (`#20`), non-uniform particle sprite scaling & missing-texture attenuation (`#50`), MotionBGs & Wallsflow Discover sources (`#52`), Turkish (`tr`) localization (`#48`), updated Simplified Chinese (`zh-CN`) localization (`#69`), Workshop shader/effect/particle/audio parity fixes (`#49`, `#53`–`#56`, `#59`–`#67`, `#71`), and `mpv` `stop-screensaver=no` display-sleep fix.
 
 ## Completed
+- **3.4.0 prepared**: version and notes; the tag waits for the owner's test.
 - **Music background picture and per-display targeting (#219, by EyadEhab)**: a picture behind the Music wallpaper with blur, brightness and opacity, and a choice of displays. Video backgrounds were left out: an 11 MB 4K clip took the worker from 172 MB to 730 MB. The blur is computed once when the picture loads.
 - **Sort the library by date (#224)**: "Recently added" (folder creation) and "Recently updated" (`project.json`). Importing Wallpaper Engine's playlists, asked in the same report, is not done.
 - **Green line beside some videos (#222)**: video frames are no longer sampled from the decoder's padded surface.
