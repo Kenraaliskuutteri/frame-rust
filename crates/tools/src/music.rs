@@ -65,6 +65,7 @@ impl MusicRenderBundle {
         host: &DesktopHost,
         gpu_cfg: GpuContextConfig,
         render_cfg: MusicRenderConfig,
+        music: &MusicWallpaperConfig,
     ) -> Result<Self, String> {
         let instance = GpuContext::create_instance(gpu_cfg);
         let first_win = host
@@ -101,7 +102,16 @@ impl MusicRenderBundle {
             surfaces.insert(dev, ms);
         }
 
-        let renderer = MusicRenderer::new(&gpu, target_format, render_cfg);
+        let mut renderer = MusicRenderer::new(&gpu, target_format, render_cfg);
+        let screen_side = host
+            .windows()
+            .iter()
+            .map(|w| w.monitor().bounds.width().max(w.monitor().bounds.height()))
+            .max()
+            .unwrap_or(1920);
+        if let Err(err) = renderer.load_background(&gpu, music, screen_side) {
+            tracing::warn!("Falling back to the built-in Music background: {err}");
+        }
         trim_process_working_set();
 
         Ok(Self {
@@ -296,7 +306,12 @@ pub(crate) fn cmd_run_music(args: &[String]) -> Result<(), String> {
         allow_software_fallback: cfg!(target_os = "linux"),
     };
 
-    let mut bundle_opt = Some(MusicRenderBundle::build(&host, gpu_cfg, render_cfg)?);
+    let mut bundle_opt = Some(MusicRenderBundle::build(
+        &host,
+        gpu_cfg,
+        render_cfg,
+        &settings.music,
+    )?);
     let mut smtc_monitor = SmtcMediaMonitor::start_with_options(
         source_filter,
         render_cfg.show_album_art
@@ -410,7 +425,12 @@ pub(crate) fn cmd_run_music(args: &[String]) -> Result<(), String> {
                         TrayCommand::Reload => {
                             // Drop old surfaces BEFORE creating new swapchains on the same HWND.
                             drop(bundle_opt.take());
-                            let mut fresh = MusicRenderBundle::build(&host, gpu_cfg, render_cfg)?;
+                            let mut fresh = MusicRenderBundle::build(
+                                &host,
+                                gpu_cfg,
+                                render_cfg,
+                                &settings.music,
+                            )?;
                             fresh
                                 .renderer
                                 .update_media(&fresh.gpu, smtc_monitor.latest());
@@ -640,7 +660,7 @@ pub(crate) fn cmd_run_music(args: &[String]) -> Result<(), String> {
         if need_rebuild && !host.windows().is_empty() {
             // Drop old surfaces BEFORE creating new swapchains on the same HWND.
             drop(bundle_opt.take());
-            let mut fresh = MusicRenderBundle::build(&host, gpu_cfg, render_cfg)?;
+            let mut fresh = MusicRenderBundle::build(&host, gpu_cfg, render_cfg, &settings.music)?;
             fresh
                 .renderer
                 .update_media(&fresh.gpu, smtc_monitor.latest());

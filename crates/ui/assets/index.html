@@ -707,6 +707,8 @@
 
         <aside class="inspector music-panel">
           <div class="inspector-body">
+            <div class="settings-group-label" data-i18n="nav.displays">Displays</div>
+            <div class="win-setting-card is-column" id="music-displays" role="group" aria-label="Displays" data-i18n-aria-label="nav.displays"></div>
             <div class="settings-group-label" data-i18n="music.group.source">Media Source</div>
             <div class="win-setting-card is-column">
               <div class="setting-lead"><strong data-i18n="music.sourceLabel">Player</strong></div>
@@ -754,6 +756,13 @@
                 <button class="win-seg is-active" data-music-backdrop="blur" data-i18n="music.backdropBlur">Blurred cover</button>
                 <button class="win-seg" data-music-backdrop="gradient" data-i18n="music.backdropGradient">Color blend</button>
                 <button class="win-seg" data-music-backdrop="minimal" data-i18n="music.backdropMinimal">Plain</button>
+              </div>
+              <button class="win-btn" id="music-browse" data-i18n="music.browseBackground">Choose a picture…</button>
+              <select class="win-select" id="music-library" aria-label="Pictures from your library" data-i18n-aria-label="music.libraryBackground"></select>
+              <div class="music-custom" id="music-custom" hidden>
+                <label class="music-slider"><span data-i18n="music.backgroundBlur">Blur</span><input type="range" class="win-slider" id="music-blur" min="0" max="24"></label>
+                <label class="music-slider"><span data-i18n="music.backgroundBrightness">Brightness</span><input type="range" class="win-slider" id="music-brightness" min="0" max="150"></label>
+                <label class="music-slider"><span data-i18n="music.backgroundOpacity">Opacity</span><input type="range" class="win-slider" id="music-opacity" min="0" max="100"></label>
               </div>
             </div>
             <div class="win-setting-card">

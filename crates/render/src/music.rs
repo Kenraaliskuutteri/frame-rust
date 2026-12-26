@@ -178,6 +178,7 @@ impl Default for MusicRenderConfig {
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
 struct MusicUniforms {
+    custom: [f32; 4],
     res_time_fade: [f32; 4],
     art_rect: [f32; 4],
     prog_rect: [f32; 4],
@@ -409,6 +410,8 @@ pub struct MusicRenderer {
     grain_tex: OwnedTexture,
     bg_prev: OwnedTexture,
     bg_curr: OwnedTexture,
+    custom_view: Option<wgpu::TextureView>,
+    custom_params: [f32; 4],
     art_prev: OwnedTexture,
     art_curr: OwnedTexture,
     has_art_prev: bool,
@@ -481,6 +484,7 @@ impl MusicRenderer {
                 texture_bgl_entry(5),
                 sampler_bgl_entry(6),
                 sampler_bgl_entry(7),
+                texture_bgl_entry(8),
             ],
         });
         let stage_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -558,6 +562,7 @@ impl MusicRenderer {
         });
 
         let init_uniforms = MusicUniforms {
+            custom: [0.0; 4],
             res_time_fade: [1920.0, 1080.0, 0.0, 1.0],
             art_rect: [0.0; 4],
             prog_rect: [0.0; 4],
@@ -630,6 +635,7 @@ impl MusicRenderer {
             &art_prev,
             &art_curr,
             &grain_tex,
+            &grain_tex.view,
             &sampler,
             &grain_sampler,
         );
@@ -651,6 +657,8 @@ impl MusicRenderer {
             grain_tex,
             bg_prev,
             bg_curr,
+            custom_view: None,
+            custom_params: [0.0; 4],
             art_prev,
             art_curr,
             has_art_prev: false,
@@ -674,6 +682,36 @@ impl MusicRenderer {
             hovered_control: None,
             needs_redraw: true,
         }
+    }
+
+    /// Loads the user's background picture, once per worker. `screen_side` is the longer side of
+    /// the largest display: no more of the picture than that is kept.
+    pub fn load_background(
+        &mut self,
+        gpu: &GpuContext,
+        settings: &frame_scene::MusicWallpaperConfig,
+        screen_side: u32,
+    ) -> Result<(), String> {
+        let Some(path) = settings.background_path.as_deref() else {
+            return Ok(());
+        };
+        let image = background_picture(
+            std::path::Path::new(path),
+            screen_side,
+            settings.background_blur,
+        )?;
+        let (w, h) = image.dimensions();
+        let tex = create_rgba_texture(gpu.device(), w, h, "music-image");
+        write_rgba_texture(gpu.queue(), &tex._texture, w, h, &image);
+        self.custom_view = Some(tex.view);
+        self.custom_params = [
+            1.0,
+            0.0,
+            f32::from(settings.background_brightness) / 100.0,
+            f32::from(settings.background_opacity) / 100.0,
+        ];
+        self.refresh_stage_bindings(gpu);
+        Ok(())
     }
 
     /// Updates active media metadata and swaps/blurs SMTC artwork strictly on `thumbnail_rev`.
@@ -860,6 +898,7 @@ impl MusicRenderer {
         };
 
         let uniforms = MusicUniforms {
+            custom: self.custom_params,
             res_time_fade: [w as f32, h as f32, time_sec, bg_fade],
             art_rect: layout.art,
             prog_rect: layout.progress,
@@ -1075,6 +1114,11 @@ impl MusicRenderer {
                 create_solid_texture(gpu.device(), gpu.queue(), 24, 28, 38, "music-art-curr");
         }
 
+        self.refresh_stage_bindings(gpu);
+        self.transition_started = Instant::now();
+    }
+
+    fn refresh_stage_bindings(&mut self, gpu: &GpuContext) {
         self.stage_bind_group = build_stage_bind_group(
             gpu.device(),
             &self.stage_bgl,
@@ -1084,10 +1128,10 @@ impl MusicRenderer {
             &self.art_prev,
             &self.art_curr,
             &self.grain_tex,
+            self.custom_view.as_ref().unwrap_or(&self.grain_tex.view),
             &self.sampler,
             &self.grain_sampler,
         );
-        self.transition_started = Instant::now();
     }
 
     fn sync_info_texture(
@@ -1692,6 +1736,34 @@ fn decode_thumbnail_bounded(raw: &[u8]) -> Option<image::DynamicImage> {
     reader.decode().ok()
 }
 
+/// Reads the background picture at `path`, made no larger than `screen_side` and blurred by
+/// `blur`, whose unit is a pixel of a picture 1920 wide.
+fn background_picture(
+    path: &std::path::Path,
+    screen_side: u32,
+    blur: u8,
+) -> Result<image::RgbaImage, String> {
+    const MAX_BYTES: u64 = 32 * 1024 * 1024;
+    let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
+    if !meta.is_file() || meta.len() > MAX_BYTES {
+        return Err("the background is not a file of at most 32 MB".into());
+    }
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    let mut image =
+        decode_thumbnail_bounded(&bytes).ok_or("unsupported or oversized background picture")?;
+    let side = screen_side.max(640);
+    if image.width().max(image.height()) > side {
+        image = image.resize(side, side, FilterType::Triangle);
+    }
+    let image = image.into_rgba8();
+    Ok(if blur == 0 {
+        image
+    } else {
+        let sigma = f32::from(blur) * image.width() as f32 / 1920.0;
+        image::imageops::fast_blur(&image, sigma)
+    })
+}
+
 fn load_music_fonts() -> (Option<Font>, Option<Font>) {
     // Prefer Segoe UI Semibold / Bold on Windows for crisp Apple-like editorial clarity.
     #[cfg(not(target_os = "linux"))]
@@ -1815,6 +1887,7 @@ fn build_stage_bind_group(
     art_prev: &OwnedTexture,
     art_curr: &OwnedTexture,
     grain_tex: &OwnedTexture,
+    custom_view: &wgpu::TextureView,
     sampler: &wgpu::Sampler,
     grain_sampler: &wgpu::Sampler,
 ) -> wgpu::BindGroup {
@@ -1853,6 +1926,10 @@ fn build_stage_bind_group(
             wgpu::BindGroupEntry {
                 binding: 7,
                 resource: wgpu::BindingResource::Sampler(grain_sampler),
+            },
+            wgpu::BindGroupEntry {
+                binding: 8,
+                resource: wgpu::BindingResource::TextureView(custom_view),
             },
         ],
     })
@@ -1896,6 +1973,24 @@ const fn sampler_bgl_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_background_picture_is_cut_to_the_screen_and_blurred() {
+        let path = std::env::temp_dir().join(format!("frame-rust-bg-{}.png", std::process::id()));
+        // Black on the left, white on the right.
+        image::RgbaImage::from_fn(2000, 1000, |x, _| {
+            image::Rgba(if x < 1000 { [0, 0, 0, 255] } else { [255; 4] })
+        })
+        .save(&path)
+        .unwrap();
+        let sharp = background_picture(&path, 1280, 0).unwrap();
+        assert_eq!(sharp.dimensions(), (1280, 640));
+        assert_eq!(sharp.get_pixel(620, 320)[0], 0);
+        let soft = background_picture(&path, 1280, 24).unwrap();
+        let edge = soft.get_pixel(640, 320)[0];
+        assert!((40..215).contains(&edge), "the edge is spread: {edge}");
+        std::fs::remove_file(&path).unwrap();
+    }
 
     #[test]
     fn parses_backdrop_and_visualizer_styles() {

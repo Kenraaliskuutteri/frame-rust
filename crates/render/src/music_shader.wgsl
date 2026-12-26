@@ -1,4 +1,5 @@
 struct MusicUniforms {
+    custom: vec4<f32>, // enabled, unused, brightness, opacity
     res_time_fade: vec4<f32>,   // vw, vh, time_sec, bg_fade
     art_rect: vec4<f32>,        // x, y, size, radius
     prog_rect: vec4<f32>,       // x, y, width, height
@@ -17,6 +18,7 @@ struct MusicUniforms {
     peaks: array<vec4<f32>, 16>,
 };
 
+@group(0) @binding(8) var t_custom: texture_2d<f32>;
 @group(0) @binding(0) var<uniform> u: MusicUniforms;
 @group(0) @binding(1) var t_bg_prev: texture_2d<f32>;
 @group(0) @binding(2) var t_bg_curr: texture_2d<f32>;
@@ -276,6 +278,13 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         let stage_band = exp(-(band_y * band_y));
         col *= 1.0 - 0.14 * stage_band;
         col = max(col, vec3<f32>(0.020, 0.022, 0.032));
+    }
+
+    if (u.custom.x > 0.5) {
+        let size = vec2<f32>(textureDimensions(t_custom, 0));
+        let uv = cover_uv(in.uv, view_aspect, size.x / size.y);
+        let bg = textureSampleLevel(t_custom, s_lin, uv, 0.0);
+        col = mix(col, bg.rgb * u.custom.z, bg.a * u.custom.w);
     }
 
     // Subtle tileable 128x128 monochrome film grain (~2.2% opacity) eliminates 8-bit banding.

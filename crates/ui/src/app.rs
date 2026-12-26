@@ -3221,6 +3221,43 @@ impl UiApp {
                 self.yt_probe_cancel.store(true, Ordering::Release);
                 self.yt_dl_cancel.store(true, Ordering::Release);
             }
+            UiRequest::StopMusicWallpaper => {
+                if let Ok(dir) = ensure_music_wallpaper_dir() {
+                    let norm = normalize_wallpaper_key(&dir);
+                    self.supervisor.stop_wallpaper(&norm);
+                    self.unassign_wallpaper(&norm);
+                    self.save_settings();
+                    self.sync_tray_tooltip();
+                    self.push_state_to_ui(None);
+                }
+            }
+            UiRequest::PickMusicBackground { mut music } => {
+                let owner = self.session.as_ref().map(|s| s.window.raw_hwnd());
+                let language = self.settings.language.clone();
+                if let Some(path) = pick_wallpaper_file_dialog(owner, &language) {
+                    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+                    if !path.is_file()
+                        || !matches!(
+                            ext.to_ascii_lowercase().as_str(),
+                            "png" | "jpg" | "jpeg" | "webp"
+                        )
+                    {
+                        self.push_state_to_ui(Some(UiToast {
+                            kind: "error".into(),
+                            message: self.tr_ui(
+                                "toast.musicBackgroundType",
+                                "Choose a PNG, JPEG or WebP picture.",
+                            ),
+                        }));
+                        return;
+                    }
+                    music.background_path = Some(path.to_string_lossy().into_owned());
+                    self.handle_ipc(UiRequest::SaveMusicSettings {
+                        music,
+                        apply_if_active: true,
+                    });
+                }
+            }
             UiRequest::SaveMusicSettings {
                 music,
                 apply_if_active,

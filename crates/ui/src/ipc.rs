@@ -511,6 +511,13 @@ pub enum UiRequest {
     },
     /// Cancel any in-flight YouTube probe or download task.
     CancelYouTubeTask,
+    /// Choose a local Music backdrop in the native file picker.
+    PickMusicBackground {
+        /// Include edits still pending in the UI.
+        music: UiMusicSettingsDto,
+    },
+    /// Stop Music without stopping unrelated wallpaper workers.
+    StopMusicWallpaper,
     /// Save preferences for the built-in Now Playing / Music wallpaper (and hot-reload if active).
     SaveMusicSettings {
         /// Updated music wallpaper toggle configuration.
@@ -654,6 +661,9 @@ pub struct UiWallpaperItem {
     pub source: String,
     /// On-disk wallpaper directory path.
     pub path: String,
+    /// Picture or other media file inside an installed project, for the Music background list.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub music_background_file: Option<String>,
     /// Normalized lowercase path key for matching assignments.
     pub norm_key: String,
     /// When the wallpaper appeared here and when it last changed, in seconds since 1970; 0 if the
@@ -772,6 +782,14 @@ pub struct UiMusicSettingsDto {
     pub visualizer_style: String,
     /// Backdrop style: `"blur"`, `"gradient"`, or `"minimal"`.
     pub backdrop_style: String,
+    /// Local picture shown behind the Music overlay.
+    pub background_path: Option<String>,
+    /// Sampling radius in pixels.
+    pub background_blur: u8,
+    /// Background brightness percentage.
+    pub background_brightness: u8,
+    /// Opacity over the built-in background, in percent.
+    pub background_opacity: u8,
     /// Render the SMTC album cover card.
     pub show_album_art: bool,
     /// Render track title, artist, and source badge.
@@ -797,6 +815,10 @@ impl From<&MusicWallpaperConfig> for UiMusicSettingsDto {
             visualizer_enabled: m.visualizer_enabled,
             visualizer_style: m.visualizer_style.clone(),
             backdrop_style: m.backdrop_style.clone(),
+            background_path: m.background_path.clone(),
+            background_blur: m.background_blur,
+            background_brightness: m.background_brightness,
+            background_opacity: m.background_opacity,
             show_album_art: m.show_album_art,
             show_track_info: m.show_track_info,
             show_progress: m.show_progress,
@@ -815,6 +837,10 @@ impl UiMusicSettingsDto {
             visualizer_enabled: self.visualizer_enabled,
             visualizer_style: self.visualizer_style.clone(),
             backdrop_style: self.backdrop_style.clone(),
+            background_path: self.background_path.clone(),
+            background_blur: self.background_blur,
+            background_brightness: self.background_brightness,
+            background_opacity: self.background_opacity,
             show_album_art: self.show_album_art,
             show_track_info: self.show_track_info,
             show_progress: self.show_progress,
@@ -1207,6 +1233,11 @@ fn imported_path_to_ui(
             wallpaper_type,
             source: "Imported".to_string(),
             path: path.to_string_lossy().into_owned(),
+            music_background_file: project
+                .as_ref()
+                .filter(|p| is_inside_relative(p.file.trim()))
+                .and_then(|p| p.resolve_entry_path(path).ok())
+                .map(|p| p.to_string_lossy().into_owned()),
             norm_key: norm_key.to_string(),
             added_at: file_times(path).0,
             updated_at: file_times(path).1,
@@ -1303,6 +1334,7 @@ fn imported_path_to_ui(
         wallpaper_type: wallpaper_type.to_string(),
         source: "Imported".to_string(),
         path: path.to_string_lossy().into_owned(),
+        music_background_file: None,
         norm_key: norm_key.to_string(),
         added_at: file_times(path).0,
         updated_at: file_times(path).1,
@@ -1400,6 +1432,8 @@ fn wallpaper_entry_to_ui(
         wallpaper_type: entry.type_label().to_string(),
         source: entry.source.label().to_string(),
         path: entry.dir.to_string_lossy().into_owned(),
+        music_background_file: is_inside_relative(entry.project.file.trim())
+            .then(|| entry.entry_file.to_string_lossy().into_owned()),
         norm_key: normalize_wallpaper_key(&entry.dir),
         added_at,
         updated_at,
@@ -1911,6 +1945,18 @@ mod tests {
                 apply_if_active: false,
                 ref music,
             } if music.source_filter == "spotify" && !music.visualizer_enabled
+        ));
+
+        let custom: UiRequest = serde_json::from_str(
+            r#"{"cmd":"pickMusicBackground","music":{"backgroundPath":"sky.png","backgroundOpacity":64}}"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            custom,
+            UiRequest::PickMusicBackground { music }
+                if music.background_path.as_deref() == Some("sky.png")
+                    && music.to_config().background_opacity == 64
+                    && music.background_brightness == 75
         ));
 
         let req_apply_music: UiRequest =
