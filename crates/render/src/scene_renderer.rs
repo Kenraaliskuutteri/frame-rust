@@ -1790,6 +1790,9 @@ struct CompiledPass {
     only_tinted: bool,
     /// Set when only effects that scripts can hide come before the pass.
     untouched: Option<UntouchedInput>,
+    /// A pass of an effect, whose `g_UserAlpha` is its own setting. In a material it is the
+    /// opacity of the layer.
+    is_effect: bool,
 }
 
 /// How a pass does without the effects before its own while all of them are hidden.
@@ -2717,8 +2720,8 @@ pub struct SceneRenderer {
     /// Layers that listen to the cursor or stop clicks, from bottom to top.
     cursor_targets: Vec<CursorTarget>,
     cursor: RefCell<CursorState>,
-    /// How far the parallax moved the layers of depth 1 in the last frame.
-    parallax_shift: Cell<[f32; 2]>,
+    /// The parallax of the last frame.
+    parallax_shift: Cell<ParallaxShift>,
     /// Layers with timelines, and the values of them that scripts already know.
     animated_values: RefCell<Vec<(usize, ScriptLayerChanges)>>,
     /// Layers with a puppet whose bones scripts read.
@@ -5503,12 +5506,19 @@ impl SceneRenderer {
                 se.set_layer_texture_animation(&obj.name, sheet.frames.len(), sheet.total_duration);
             }
 
+            let pivot = alignment_pivot(obj.alignment.as_deref());
             node_doc_indices.push(doc_layer_idx);
             node_obj_indices.push(idx);
             nodes.push(SceneNode::Image(Box::new(PreparedLayer {
                 group_hidden: is_group_hidden_for_good(obj, &obj_by_id, &user_props, &doc.objects),
-                quad: (quad_size, alignment_pivot(obj.alignment.as_deref())),
-                alignment_shift: Cell::default(),
+                // A flat layer's quad holds the alignment in its corners. A puppet brings its own
+                // mesh, centred on the image, so the whole layer moves instead.
+                quad: (quad_size, if has_puppet { [0.0; 2] } else { pivot }),
+                alignment_shift: Cell::new(if has_puppet {
+                    std::array::from_fn(|i| pivot[i] * quad_size[i])
+                } else {
+                    [0.0; 2]
+                }),
                 name: obj.name.clone(),
                 visible: Visibility::new(init_vis),
                 origin: Cell::new(origin),
@@ -5741,7 +5751,8 @@ impl SceneRenderer {
             se.set_puppets(&puppets);
             // From then on, only the ones that they do read.
             if any_script(&doc.objects, |source| script_mentions(source, "Bone")) {
-                let pose = |node| script_pose(node, node_matrix(node, [0.0; 2]), 0.0);
+                let pose =
+                    |node| script_pose(node, node_matrix(node, ParallaxShift::default()), 0.0);
                 let poses: Vec<_> = nodes.iter().filter_map(pose).collect();
                 se.set_poses(&poses);
             }
@@ -6821,7 +6832,7 @@ impl SceneRenderer {
         }
     }
 
-    fn update_parent_transforms(&self, time_sec: f32, parallax_dx: f32, parallax_dy: f32) {
+    fn update_parent_transforms(&self, time_sec: f32, parallax: ParallaxShift) {
         if !self.has_parented_nodes {
             return;
         }
@@ -6869,13 +6880,16 @@ impl SceneRenderer {
         fn eval_local(
             nodes: &[SceneNode],
             entry: &SceneTransformEntry,
-            parallax_dx: f32,
-            parallax_dy: f32,
+            parallax: ParallaxShift,
         ) -> Mat4 {
-            let [depth_x, depth_y] = entry.parallax_depth;
-            let shift = Mat4::translate(parallax_dx * depth_x, parallax_dy * depth_y, 0.0);
+            // The whole group moves as far as the layer at its root does.
+            let shift = |origin: [f32; 3]| {
+                let [x, y] = parallax.moved(origin, entry.parallax_depth);
+                Mat4::translate(x - origin[0], y - origin[1], 0.0)
+            };
             let Some(ni) = entry.node_index else {
-                return Mat4::mul(shift, entry.static_local);
+                let m = &entry.static_local.0;
+                return Mat4::mul(shift([m[12], m[13], m[14]]), entry.static_local);
             };
             let layer = nodes[ni].common();
             let (o, s, a) = (layer.origin.get(), layer.scale.get(), layer.angles.get());
@@ -6886,7 +6900,7 @@ impl SceneRenderer {
                     Mat4::scale(s[0], s[1], s[2]),
                 ),
             );
-            Mat4::mul(shift, local)
+            Mat4::mul(shift(o), local)
         }
 
         #[allow(clippy::too_many_arguments)]
@@ -6897,13 +6911,12 @@ impl SceneRenderer {
             nodes: &[SceneNode],
             sc: &mut TransformEvalScratch,
             time_sec: f32,
-            parallax_dx: f32,
-            parallax_dy: f32,
+            parallax: ParallaxShift,
         ) -> Mat4 {
             if sc.visit_state[idx] == 2 {
                 return sc.world_mats[idx];
             }
-            let local = eval_local(nodes, &entries[idx], parallax_dx, parallax_dy);
+            let local = eval_local(nodes, &entries[idx], parallax);
             if sc.visit_state[idx] == 1 {
                 return local;
             }
@@ -6912,16 +6925,7 @@ impl SceneRenderer {
                 && let Some(&pidx) = by_id.get(&pid)
                 && pidx != idx
             {
-                let pw = resolve_world(
-                    pidx,
-                    entries,
-                    by_id,
-                    nodes,
-                    sc,
-                    time_sec,
-                    parallax_dx,
-                    parallax_dy,
-                );
+                let pw = resolve_world(pidx, entries, by_id, nodes, sc, time_sec, parallax);
                 let att = eval_attachment(
                     nodes,
                     &entries[pidx],
@@ -6955,8 +6959,7 @@ impl SceneRenderer {
                 &self.nodes,
                 &mut sc,
                 time_sec,
-                parallax_dx,
-                parallax_dy,
+                parallax,
             );
             let att = eval_attachment(
                 &self.nodes,
@@ -7357,7 +7360,16 @@ impl SceneRenderer {
         // The layers go the opposite way: what is on the side of the cursor comes into view.
         let parallax_dx = -parallax_x * parallax.amount * self.ortho_width;
         let parallax_dy = -parallax_y * parallax.amount * self.ortho_height;
-        self.parallax_shift.set([parallax_dx, parallax_dy]);
+        let parallax_shift = ParallaxShift {
+            mouse: [parallax_dx, parallax_dy],
+            amount: if parallax.enabled && is_flat {
+                parallax.amount
+            } else {
+                0.0
+            },
+            centre: [self.ortho_width * 0.5, self.ortho_height * 0.5],
+        };
+        self.parallax_shift.set(parallax_shift);
 
         let mut persp_cam_frame = None;
         let (vp, eye_position) = match self.camera_mode {
@@ -7419,7 +7431,7 @@ impl SceneRenderer {
 
         if self.shadow_map.is_some() || self.ssao_pass.is_some() || self.reflection_target.is_some()
         {
-            self.update_parent_transforms(time_sec, parallax_dx, parallax_dy);
+            self.update_parent_transforms(time_sec, parallax_shift);
         }
 
         // On-demand multi-light 3D shadow atlas pass (up to 4 `castshadow: true` lights;
@@ -7577,8 +7589,7 @@ impl SceneRenderer {
                 let o = m3d.origin.get();
                 let a = m3d.angles.get();
                 let s = m3d.scale.get();
-                let px = o[0] + parallax_dx * m3d.parallax_depth[0];
-                let py = o[1] + parallax_dy * m3d.parallax_depth[1];
+                let [px, py] = parallax_shift.moved(o, m3d.parallax_depth);
                 let local = Mat4::mul(
                     Mat4::translate(px, py, o[2]),
                     Mat4::mul(
@@ -7727,6 +7738,7 @@ impl SceneRenderer {
                         color: m3d.color.get(),
                         brightness: m3d.brightness,
                         alpha: m3d_alpha,
+                        effect_alpha: None,
                         time_sec,
                         frametime,
                         viewport: [ref_rt.texture_size.0 as f32, ref_rt.texture_size.1 as f32],
@@ -7869,7 +7881,7 @@ impl SceneRenderer {
             self.share_text_sizes(&mut se);
             self.step_layer_scripts(gpu, &mut se, time_sec);
         }
-        self.update_parent_transforms(time_sec, parallax_dx, parallax_dy);
+        self.update_parent_transforms(time_sec, parallax_shift);
         // A script of this frame may have moved the camera of an orthographic scene.
         let (vp, eye_position) = if matches!(self.camera_mode, SceneCameraMode::Ortho) {
             ortho_view(self.view_center(), [vis_w, vis_h])
@@ -8153,6 +8165,7 @@ impl SceneRenderer {
                         color: di.color,
                         brightness: 1.0,
                         alpha: di.alpha,
+                        effect_alpha: None,
                         time_sec,
                         frametime,
                         viewport: [vw, vh],
@@ -8285,8 +8298,7 @@ impl SceneRenderer {
                     let origin = pn.origin.get();
                     let scale = pn.scale.get();
                     let angles = pn.angles.get();
-                    let px = origin[0] + parallax_dx * pl.parallax_depth[0];
-                    let py = origin[1] + parallax_dy * pl.parallax_depth[1];
+                    let [px, py] = parallax_shift.moved(origin, pl.parallax_depth);
                     let local = Mat4::mul(
                         Mat4::translate(px, py, origin[2]),
                         Mat4::mul(
@@ -8340,8 +8352,7 @@ impl SceneRenderer {
                         continue;
                     }
 
-                    let px = origin[0] + parallax_dx * tl.parallax_depth[0];
-                    let py = origin[1] + parallax_dy * tl.parallax_depth[1];
+                    let [px, py] = parallax_shift.moved(origin, tl.parallax_depth);
                     let local = Mat4::mul(
                         Mat4::translate(px, py, origin[2]),
                         Mat4::mul(
@@ -8378,8 +8389,7 @@ impl SceneRenderer {
                         }
                     }
 
-                    let px = origin[0] + parallax_dx * m3d.parallax_depth[0];
-                    let py = origin[1] + parallax_dy * m3d.parallax_depth[1];
+                    let [px, py] = parallax_shift.moved(origin, m3d.parallax_depth);
                     let local = Mat4::mul(
                         Mat4::translate(px, py, origin[2]),
                         Mat4::mul(
@@ -8425,6 +8435,7 @@ impl SceneRenderer {
                                 color,
                                 brightness: m3d.brightness,
                                 alpha,
+                                effect_alpha: None,
                                 time_sec,
                                 frametime,
                                 viewport: [vw, vh],
@@ -8616,8 +8627,7 @@ impl SceneRenderer {
                 ]);
                 Mat4::mul(layer.parent_transform.get(), billboard)
             } else {
-                let px = layer_origin[0] + parallax_dx * layer.parallax_depth[0];
-                let py = layer_origin[1] + parallax_dy * layer.parallax_depth[1];
+                let [px, py] = parallax_shift.moved(layer_origin, layer.parallax_depth);
                 let local = Mat4::mul(
                     Mat4::translate(px, py, layer_origin[2]),
                     Mat4::mul(
@@ -8848,6 +8858,12 @@ impl SceneRenderer {
                         color: layer_color,
                         brightness: layer.brightness,
                         alpha: layer_alpha,
+                        // A composition layer's opacity reaches the scene through its effects only.
+                        effect_alpha: cpass.is_effect.then_some(if layer.is_compose {
+                            layer_alpha
+                        } else {
+                            1.0
+                        }),
                         time_sec,
                         frametime,
                         viewport: pass_viewport,
@@ -9078,6 +9094,7 @@ impl SceneRenderer {
                                             color: [1.0, 1.0, 1.0],
                                             brightness: 1.0,
                                             alpha: 1.0,
+                                            effect_alpha: None,
                                             time_sec,
                                             frametime,
                                             viewport: cm_vp,
@@ -11550,7 +11567,10 @@ fn build_layer_effect_passes(
                     break;
                 }
             };
-            effect_compiled_passes.push(compiled);
+            effect_compiled_passes.push(CompiledPass {
+                is_effect: true,
+                ..compiled
+            });
         }
 
         if let Some(reason) = effect_failed_reason {
@@ -12280,6 +12300,7 @@ fn build_compiled_pass(
         tinted: None,
         only_tinted: false,
         untouched: None,
+        is_effect: false,
     })
 }
 
@@ -13730,6 +13751,8 @@ struct UniformEvalContext<'a> {
     color: [f32; 3],
     brightness: f32,
     alpha: f32,
+    /// Set for a pass of an effect: what its own `g_UserAlpha` is multiplied by.
+    effect_alpha: Option<f32>,
     time_sec: f32,
     frametime: f32,
     viewport: [f32; 2],
@@ -13937,7 +13960,9 @@ fn pack_uniform_buffer_into(
                 ],
             ),
             "g_Brightness" => write_f32s(buf, off, &[ctx.brightness]),
-            "g_UserAlpha" | "g_Alpha" => write_f32s(buf, off, &[ctx.alpha]),
+            "g_UserAlpha" | "g_Alpha" if ctx.effect_alpha.is_none() => {
+                write_f32s(buf, off, &[ctx.alpha])
+            }
             "g_Time" => write_f32s(buf, off, &[ctx.time_sec]),
             "g_Daytime" => write_f32s(buf, off, &[0.5]),
             "g_Frametime" => write_f32s(buf, off, &[ctx.frametime]),
@@ -14064,6 +14089,12 @@ fn pack_uniform_buffer_into(
                     .or(u.default_value.as_ref());
                 if let Some(v) = val {
                     write_json_uniform(buf, off, &u.glsl_type, v);
+                }
+                if matches!(other, "g_UserAlpha" | "g_Alpha")
+                    && let Some(factor) = ctx.effect_alpha
+                {
+                    let own = val.and_then(Value::as_f64).unwrap_or(1.0) as f32;
+                    write_f32s(buf, off, &[own * factor]);
                 }
             }
         }
@@ -14566,10 +14597,11 @@ fn effective_we_blending(
 
 /// The object's `colorBlendMode` when its layer has to be blended by a shader that reads the scene:
 /// GPU blend states cannot express the mode, or the layer covers the whole scene and would
-/// otherwise replace it.
+/// otherwise replace it. Only multiply (2), screen (7) and additive (31) match Wallpaper Engine as
+/// GPU states: it mixes darken, lighten, add and dodge by opacity, and lets 5 and 10 ignore it.
 fn shader_blend_mode(obj: &SceneObject, ortho_w: u32, ortho_h: u32) -> Option<i32> {
     obj.color_blend_mode.filter(|&mode| {
-        matches!(mode, 3 | 4 | 11..=30 | 32)
+        matches!(mode, 1 | 3..=6 | 8..=30 | 32)
             || (matches!(mode, 1..=32) && is_fullscreen_compose_object(obj, ortho_w, ortho_h))
     })
 }
@@ -14779,9 +14811,29 @@ fn obj_can_be_shown(
         .all(|obj| obj_is_visible(obj, user_props) || obj_can_become_visible(obj))
 }
 
-/// Where a layer is drawn in the scene, unless it covers the screen. `parallax` is how far it moves
-/// layers of depth 1.
-fn node_matrix(node: &SceneNode, [parallax_x, parallax_y]: [f32; 2]) -> Mat4 {
+/// The camera parallax of a frame, as Wallpaper Engine moves a layer of depth 1: by the mouse, and
+/// away from the centre of the scene by a part of its distance to it.
+#[derive(Debug, Clone, Copy, Default)]
+struct ParallaxShift {
+    /// From the mouse, the same for every layer.
+    mouse: [f32; 2],
+    /// The part of a layer's distance from `centre` that it moves by.
+    amount: f32,
+    centre: [f32; 2],
+}
+
+impl ParallaxShift {
+    /// Where a layer of `depth` at `origin` is drawn.
+    fn moved(&self, origin: [f32; 3], depth: [f32; 2]) -> [f32; 2] {
+        std::array::from_fn(|axis| {
+            let from_centre = (origin[axis] - self.centre[axis]) * self.amount;
+            origin[axis] + depth[axis] * (self.mouse[axis] + from_centre)
+        })
+    }
+}
+
+/// Where a layer is drawn in the scene, unless it covers the screen.
+fn node_matrix(node: &SceneNode, parallax: ParallaxShift) -> Mat4 {
     let layer = node.common();
     let (parent, depth, shift) = match node {
         SceneNode::Image(l) => (
@@ -14798,8 +14850,9 @@ fn node_matrix(node: &SceneNode, [parallax_x, parallax_y]: [f32; 2]) -> Mat4 {
     // Flat layers can have no depth, which would leave nothing to invert.
     let [sx, sy, sz] = layer.scale.get();
     let sz = if sz == 0.0 { 1.0 } else { sz };
+    let [px, py] = parallax.moved([x, y, z], depth);
     let steps = [
-        Mat4::translate(x + parallax_x * depth[0], y + parallax_y * depth[1], z),
+        Mat4::translate(px, py, z),
         Mat4::rotate_euler_xyz(ax, ay, az),
         Mat4::scale(sx, sy, sz),
         Mat4::translate(shift[0], shift[1], 0.0),
@@ -14832,17 +14885,26 @@ fn find_layers(nodes: &[SceneNode], names: &[String]) -> Vec<usize> {
 
 /// How much the parallax moves a layer. One that is attached to another only moves with it.
 fn parallax_depth_of(obj: &SceneObject, user_props: &BTreeMap<String, Value>) -> [f32; 2] {
+    // A child moves with its parent, by the parent's depth.
+    if obj.parent.is_some() {
+        return [0.0; 2];
+    }
     let depth = obj.parallax_depth_camel.as_ref();
     depth
         .or(obj.parallax_depth.as_ref())
-        .filter(|_| obj.parent.is_none())
         .and_then(|depth| match depth.resolve_value(user_props)? {
             Value::String(text) => parse_vec2_str(&text),
             // A slider moves both directions together.
             Value::Number(n) => n.as_f64().map(|n| [n as f32; 2]),
             _ => None,
         })
-        .unwrap_or_default()
+        // Wallpaper Engine moves a layer that names no depth as one of depth 1. 3D models were not
+        // compared and stay as they were.
+        .unwrap_or(if obj.kind() == SceneObjectKind::Model3D {
+            [0.0; 2]
+        } else {
+            [1.0; 2]
+        })
 }
 
 /// Default `origin` when `"origin"` is omitted in `scene.json`.
@@ -17211,6 +17273,8 @@ void main() {
         };
         let mode = |image, mode| shader_blend_mode(&layer(image, mode), 100, 100);
         assert_eq!(mode("models/spiral.json", 11), Some(11));
+        assert_eq!(mode("models/spiral.json", 1), Some(1));
+        assert_eq!(mode("models/spiral.json", 31), None);
         assert_eq!(mode("models/spiral.json", 2), None);
         assert_eq!(mode("models/spiral.json", 0), None);
         // Drawing a full screen composition replaces the scene, whatever the mode.
