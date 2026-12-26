@@ -41,6 +41,7 @@
 
 ## Completed
 - **Green line beside some videos (#222)**: video frames are no longer sampled from the decoder's padded surface.
+- **Energy Saver pauses wallpapers (#223)**: Windows 11 24H2 reports it through `GUID_ENERGY_SAVER_STATUS`, not through `GetSystemPowerStatus`. The Quick Settings switch gives status 1 (measured), so any non-zero status counts. Note for the next release: people who keep Energy Saver on will now see their wallpapers pause; "Pause on battery saver" in settings turns that off.
 - **Faster start with a large library (#213)**: the library folders are read and turned into items on up to 8 threads. 97 wallpapers: 282 ms to about 70 ms. Whether this was the reporter's 10 seconds is not known.
 - **Smooth transition (#181)**: the manager photographs the old worker's windows (`PrintWindow`) before it goes, and the new worker lays the picture over its own window and fades it out in 0.7 s with a DirectComposition animation. No two video players overlap. Checked off screen between video, scene and web wallpapers; not on two monitors.
 - **Rain scene against Wallpaper Engine (3414858021)**: camera parallax also moves a root layer by its distance from the centre times its depth, and a layer naming no depth counts as 1 (children move with their root); an effect's `g_UserAlpha` is its own setting, not the layer's opacity, which was applied twice; darken, lighten, add, dodge and blend modes 5 and 10 go through the shader that reads the scene; `alignment` moves puppet layers; large text no longer wraps its last word. A full screen composition now mixes over the scene by its alpha instead of replacing it, which a half transparent effect showed (3846170330). Each rule was measured with a test scene in both engines. Not matched: how far the mouse moves parallax layers.
@@ -263,6 +264,9 @@
   - Private memory on the laptop above (headless GNOME, before to after): 4K HEVC 154 to 83 MB, 1080p H.264 79 to 46 MB, still image 89 to 69 MB, first opening of the manager 290 to 172 MB; frame rate unchanged. Not measured: AMD, NVDEC, real monitors, load time.
 - **Linux port: upstream v2.5.1**:
   - Per-display playlists, the color controls, the scaling quality and hiding wallpapers work on Linux. A display with its own playlist also rotates while another display is the default. The switches for the static Windows desktop and lock screen picture are hidden on Linux.
+- **Linux port: less CPU and memory** (2026-12-26):
+  - A still picture is drawn once by a short-lived `still-frame` helper (libmpv's software renderer) and shown from a `wl_shm` buffer, so no player stays loaded: about 123 MB to 25 MB (PSS) on an Intel GPU, 262 MB to 22 MB with software rendering, and 22 instead of 133 wake-ups a second. Animated, transparent, rotated, HDR or adjusted pictures still use the player.
+  - `DesktopHost::wait_for_frame` sleeps once per frame instead of in 8 ms slices, and idle waits check the socket every 50 ms.
 - **Linux port: README, shortcut answer**:
   - The README covers the Linux download, limits, build steps and measured memory, CPU and GPU use.
   - The answer to GNOME's global shortcut question is kept either way.

@@ -40,10 +40,10 @@ use crate::{
 
 /// How long startup (and window re-creation) waits for the first Wayland configure of each window.
 const CONFIGURE_TIMEOUT: Duration = Duration::from_secs(5);
-/// Longest sleep between non-blocking socket checks in [`DesktopHost::wait_for_events`].
-const EVENT_WAIT_SLICE: Duration = Duration::from_millis(8);
-/// Longer sleep while every monitor is paused; it bounds the wake-up delay and the idle cost.
-const PAUSED_WAIT_SLICE: Duration = Duration::from_millis(50);
+/// Longest sleep between non-blocking socket checks in [`DesktopHost::wait_for_events`] and
+/// longest single sleep of [`DesktopHost::wait_for_frame`]. It bounds both how late a pause or a
+/// monitor change is noticed and how often an idle worker wakes the CPU.
+const WAIT_SLICE: Duration = Duration::from_millis(50);
 
 /// How long the shell extension may be gone before the wallpaper is hidden. Without it the
 /// windows are ordinary windows that cover the desktop; a shell reloading its extensions (at a
@@ -300,13 +300,6 @@ impl DesktopHost {
             tracing::warn!(error = %err, "flushing the Wayland connection failed");
         }
         let deadline = Instant::now() + Duration::from_millis(u64::from(timeout_ms));
-        let all_paused =
-            !self.pause_states.is_empty() && self.pause_states.values().all(|r| r.is_paused());
-        let slice = if all_paused || self.hidden {
-            PAUSED_WAIT_SLICE
-        } else {
-            EVENT_WAIT_SLICE
-        };
         loop {
             if self.system.pending() || self.backend.window_state_pending() {
                 return;
@@ -321,13 +314,19 @@ impl DesktopHost {
             if remaining.is_zero() {
                 return;
             }
-            std::thread::sleep(remaining.min(slice));
+            std::thread::sleep(remaining.min(WAIT_SLICE));
         }
     }
 
-    /// Like [`Self::wait_for_events`], for pacing frames. Sleeps are already precise here.
+    /// Sleeps until the next frame is due, in one go: `timeout`, or 50 ms if that is shorter.
+    ///
+    /// Events that arrive meanwhile are handled by the [`Self::poll_events`] of that frame. Unlike
+    /// [`Self::wait_for_events`] this does not look at the socket, so a frame costs one wake-up.
     pub fn wait_for_frame(&self, timeout: Duration) {
-        self.wait_for_events(u32::try_from(timeout.as_micros().div_ceil(1000)).unwrap_or(u32::MAX));
+        if let Err(err) = self.conn.flush() {
+            tracing::warn!(error = %err, "flushing the Wayland connection failed");
+        }
+        std::thread::sleep(timeout.min(WAIT_SLICE));
     }
 
     /// Dispatches pending Wayland events, reconciles monitors, and reads the cursor.

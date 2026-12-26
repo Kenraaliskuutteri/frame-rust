@@ -4,7 +4,7 @@
 //! The MP4 bytes are handed to mpv through an anonymous `memfd_create` file, so nothing is
 //! written to disk. Frames come out as `rgb0` rows, top to bottom; no audio is decoded.
 
-use std::ffi::{c_char, c_int, c_uint, c_void};
+use std::ffi::{CStr, c_char, c_int, c_uint, c_void};
 use std::fs::File;
 use std::io::Write;
 use std::os::fd::{AsRawFd, FromRawFd};
@@ -25,7 +25,7 @@ const MAX_EDGE: u32 = 4096;
 /// Frames with more pixels than this (1080p, in coded macroblocks) are worth a hardware decoder.
 const SOFTWARE_PIXELS: i64 = 1920 * 1088;
 /// Row and buffer alignment recommended by `render.h` for the software renderer.
-const ALIGN: usize = 64;
+pub(super) const ALIGN: usize = 64;
 
 /// `MFD_CLOEXEC`.
 const MFD_CLOEXEC: c_uint = 1;
@@ -79,10 +79,104 @@ unsafe extern "C" fn on_update(ctx: *mut c_void) {
 }
 
 /// An `mpv_render_context` of the software API.
-struct RenderContext {
+pub(super) struct RenderContext {
     api: RenderApi,
     raw: *mut RawRenderContext,
     _wake: Box<Wake>,
+}
+
+impl RenderContext {
+    /// Creates the context for the initialized core `handle`; `wake` is called from mpv's threads.
+    pub(super) fn create(
+        lib: &Arc<MpvLibrary>,
+        api: RenderApi,
+        handle: &MpvHandle,
+        wake: impl Fn() + Send + Sync + 'static,
+    ) -> Result<Self> {
+        let mut params = [
+            MpvRenderParam {
+                kind: render_param::API_TYPE,
+                data: RENDER_API_TYPE_SW.as_ptr().cast_mut().cast(),
+            },
+            MpvRenderParam {
+                kind: render_param::INVALID,
+                data: std::ptr::null_mut(),
+            },
+        ];
+        let mut raw = std::ptr::null_mut();
+        // SAFETY: `handle` is initialized and `params` is INVALID-terminated.
+        let code = unsafe { (api.create)(&mut raw, handle.as_raw(), params.as_mut_ptr()) };
+        if code < 0 || raw.is_null() {
+            return Err(VideoError::Render(format!(
+                "mpv software render context failed: {}",
+                lib.error_string(code)
+            )));
+        }
+        let wake: Box<Wake> = Box::new(Box::new(wake));
+        // SAFETY: the callback argument is the heap allocation kept alive by `RenderContext`.
+        unsafe {
+            (api.set_update_callback)(
+                raw,
+                Some(on_update),
+                std::ptr::from_ref::<Wake>(&wake).cast_mut().cast(),
+            );
+        }
+        Ok(Self {
+            api,
+            raw,
+            _wake: wake,
+        })
+    }
+
+    /// Returns `true` when a new frame should be rendered.
+    pub(super) fn update(&self) -> bool {
+        // SAFETY: `raw` is a live render context used from its owning thread.
+        unsafe { (self.api.update)(self.raw) & MPV_RENDER_UPDATE_FRAME != 0 }
+    }
+
+    /// Renders the current frame into `target`, `height` rows of `stride` bytes, and returns
+    /// mpv's status code. The unused byte of a pixel is left undefined.
+    pub(super) fn render(
+        &self,
+        (width, height): (u32, u32),
+        format: &CStr,
+        stride: usize,
+        target: &mut [u8],
+    ) -> c_int {
+        assert!(target.len() >= stride * height as usize && stride >= width as usize * 4);
+        let mut size: [c_int; 2] = [width as c_int, height as c_int];
+        let mut stride = stride;
+        let mut block: c_int = 0;
+        let mut params = [
+            MpvRenderParam {
+                kind: render_param::SW_SIZE,
+                data: size.as_mut_ptr().cast(),
+            },
+            MpvRenderParam {
+                kind: render_param::SW_FORMAT,
+                data: format.as_ptr().cast_mut().cast(),
+            },
+            MpvRenderParam {
+                kind: render_param::SW_STRIDE,
+                data: std::ptr::from_mut(&mut stride).cast(),
+            },
+            MpvRenderParam {
+                kind: render_param::SW_POINTER,
+                data: target.as_mut_ptr().cast(),
+            },
+            MpvRenderParam {
+                kind: render_param::BLOCK_FOR_TARGET_TIME,
+                data: std::ptr::from_mut(&mut block).cast(),
+            },
+            MpvRenderParam {
+                kind: render_param::INVALID,
+                data: std::ptr::null_mut(),
+            },
+        ];
+        // SAFETY: `params` is INVALID-terminated, its payloads live across the call, and
+        // `target` holds `height * stride` writable bytes.
+        unsafe { (self.api.render)(self.raw, params.as_mut_ptr()) }
+    }
 }
 
 impl Drop for RenderContext {
@@ -162,39 +256,7 @@ impl SoftwareVideo {
         }
         handle.initialize()?;
 
-        let mut params = [
-            MpvRenderParam {
-                kind: render_param::API_TYPE,
-                data: RENDER_API_TYPE_SW.as_ptr().cast_mut().cast(),
-            },
-            MpvRenderParam {
-                kind: render_param::INVALID,
-                data: std::ptr::null_mut(),
-            },
-        ];
-        let mut raw = std::ptr::null_mut();
-        // SAFETY: `handle` is initialized and `params` is INVALID-terminated.
-        let code = unsafe { (api.create)(&mut raw, handle.as_raw(), params.as_mut_ptr()) };
-        if code < 0 || raw.is_null() {
-            return Err(VideoError::Render(format!(
-                "mpv software render context failed: {}",
-                lib.error_string(code)
-            )));
-        }
-        let wake: Box<Wake> = Box::new(Box::new(wake));
-        // SAFETY: the callback argument is the heap allocation kept alive by `RenderContext`.
-        unsafe {
-            (api.set_update_callback)(
-                raw,
-                Some(on_update),
-                std::ptr::from_ref::<Wake>(&wake).cast_mut().cast(),
-            );
-        }
-        let context = RenderContext {
-            api,
-            raw,
-            _wake: wake,
-        };
+        let context = RenderContext::create(lib, api, &handle, wake)?;
 
         let mut video = Self {
             context,
@@ -355,8 +417,7 @@ impl SoftwareVideo {
     /// Returns `true` when a new frame should be rendered. Also drains mpv's event queue.
     pub fn update(&self) -> bool {
         let _ = self.handle.drain_events_detailed();
-        // SAFETY: `raw` is a live render context used from its owning thread.
-        unsafe { (self.context.api.update)(self.context.raw) & MPV_RENDER_UPDATE_FRAME != 0 }
+        self.context.update()
     }
 
     /// Renders the current frame and returns it: `height` rows of [`Self::stride`] bytes, each
@@ -365,38 +426,12 @@ impl SoftwareVideo {
         let len = self.stride * self.height as usize;
         let offset = self.buffer.as_ptr().align_offset(ALIGN);
         let target = self.buffer.get_mut(offset..offset + len)?;
-        let mut size: [c_int; 2] = [self.width as c_int, self.height as c_int];
-        let mut stride = self.stride;
-        let mut block: c_int = 0;
-        let mut params = [
-            MpvRenderParam {
-                kind: render_param::SW_SIZE,
-                data: size.as_mut_ptr().cast(),
-            },
-            MpvRenderParam {
-                kind: render_param::SW_FORMAT,
-                data: c"rgb0".as_ptr().cast_mut().cast(),
-            },
-            MpvRenderParam {
-                kind: render_param::SW_STRIDE,
-                data: std::ptr::from_mut(&mut stride).cast(),
-            },
-            MpvRenderParam {
-                kind: render_param::SW_POINTER,
-                data: target.as_mut_ptr().cast(),
-            },
-            MpvRenderParam {
-                kind: render_param::BLOCK_FOR_TARGET_TIME,
-                data: std::ptr::from_mut(&mut block).cast(),
-            },
-            MpvRenderParam {
-                kind: render_param::INVALID,
-                data: std::ptr::null_mut(),
-            },
-        ];
-        // SAFETY: `params` is INVALID-terminated, its payloads live across the call, and
-        // `target` holds `height * stride` writable bytes.
-        let code = unsafe { (self.context.api.render)(self.context.raw, params.as_mut_ptr()) };
+        let code = self.context.render(
+            (self.width, self.height),
+            c"rgb0",
+            self.stride,
+            &mut *target,
+        );
         if code < 0 {
             tracing::debug!(code, "mpv software render failed");
             return None;
