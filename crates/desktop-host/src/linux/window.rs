@@ -218,6 +218,7 @@ pub struct WallpaperWindow {
     window: WindowRole,
     connection: Connection,
     plasma_shm: Option<WlShm>,
+    shm: Option<WlShm>,
     shared: Arc<WindowShared>,
     fractional_scale: Option<WpFractionalScaleV1>,
     monitor: MonitorInfo,
@@ -288,6 +289,7 @@ impl WallpaperWindow {
             } else {
                 None
             },
+            shm: state.shm.as_ref().map(|shm| shm.wl_shm().clone()),
             shared,
             fractional_scale,
             monitor,
@@ -335,6 +337,13 @@ impl WallpaperWindow {
     #[must_use]
     pub fn plasma_shm_target(&self) -> Option<(WlSurface, WlShm)> {
         Some((self.window.wl_surface().clone(), self.plasma_shm.clone()?))
+    }
+
+    /// The surface and `wl_shm` for a picture shown from shared memory instead of by a GPU
+    /// renderer. The caller becomes the only one to commit the surface.
+    #[must_use]
+    pub fn shm_target(&self) -> Option<(WlSurface, WlShm)> {
+        Some((self.window.wl_surface().clone(), self.shm.clone()?))
     }
 
     pub(crate) fn enable_pointer_input(&self) {
