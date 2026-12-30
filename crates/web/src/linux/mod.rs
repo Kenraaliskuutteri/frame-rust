@@ -96,9 +96,10 @@ pub(crate) fn init_gtk() -> Result<()> {
         ));
     }
     gtk::gdk::set_allowed_backends("wayland");
-    // GTK3 takes the Wayland app id from the program name, before any window is realised.
-    let plasma_id = std::env::var("FRAME_PLASMA_APP_ID").ok();
-    glib::set_prgname(Some(plasma_id.as_deref().unwrap_or(APP_ID)));
+    // WebKit derives the accessibility bus name from the program name. The
+    // Flatpak portal only allows names under the installed application ID.
+    let id = std::env::var("FLATPAK_ID").or_else(|_| std::env::var("FRAME_PLASMA_APP_ID"));
+    glib::set_prgname(Some(id.as_deref().unwrap_or(APP_ID)));
     gtk::init().map_err(|e| WebError::WebView(format!("GTK initialisation failed: {e}")))
 }
 

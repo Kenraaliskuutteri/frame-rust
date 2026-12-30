@@ -281,7 +281,10 @@ linux/packaging/build-arch-in-container.sh  # dist/frame-rust-git-*.pkg.tar.zst
 linux/packaging/build-deb.sh                # dist/frame-rust_<version>_amd64.deb
 linux/packaging/build-rpm-in-container.sh   # dist/frame-rust-<version>-1.fc44.x86_64.rpm and .src.rpm
 linux/packaging/build-appimage.sh           # AppDir, plus an AppImage if appimagetool is installed
+linux/packaging/build-flatpak.sh            # dist/frame-rust-<version>-x86_64.flatpak
 ```
+
+For the experimental KDE Plasma bundle, follow the [Flatpak setup guide](linux/FLATPAK.md).
 
 The Fedora container builder packages the working tree: tracked files as they are, plus new files
 in `linux/packaging`. On Fedora, `linux/packaging/build-rpm.sh` does the same without a container
@@ -324,8 +327,13 @@ On every push and pull request to `main`, `.github/workflows/ci.yml` runs:
 | Fedora RPM build + install test | builds the `.rpm` in a Fedora 44 container, then in clean Fedora 44 and 45 containers checks installation, wallpaper rendering and removal |
 | Arch Linux package build + install test | builds the `.pkg.tar.zst` in an Arch container, then checks installation, wallpaper rendering and removal in a clean Arch container |
 
+On every branch push and pull request, `.github/workflows/flatpak.yml` builds
+and installs the Flatpak on Ubuntu 24.04, runs both programs with `--help`
+and checks the bundled libmpv and Plasma files.
+
 The packaging jobs keep the Debian package as the `frame-rust-deb` workflow
-artifact, the Fedora package as `frame-rust-fedora` and the Arch package as `frame-rust-arch` for seven days, so reviewers
+artifact, the Flatpak as `frame-rust-flatpak`, the Fedora package as `frame-rust-fedora`
+and the Arch package as `frame-rust-arch` for seven days, so reviewers
 can try a pull request without building it. To run the packaging checks locally
 with Podman, use the following commands with an empty `dist` directory. If it
 contains older packages, pass the exact new archive path to each test.
@@ -344,10 +352,10 @@ only passes for a package built on 24.04.
 
 To release, set the version in `Cargo.toml`, commit, and push the tag `v<version>`.
 `.github/workflows/release.yml` builds the Windows files and creates the release. When that
-succeeds, the Debian, Fedora and Arch jobs check that the tag matches the workspace version, build
+succeeds, the Debian, Flatpak, Fedora and Arch jobs check that the tag matches the workspace version, build
 and test their respective packages, attest them and attach them to the release. Each has its own
-checksum file, `SHA256SUMS-linux.txt` for Debian, `SHA256SUMS-fedora.txt` for Fedora and
-`SHA256SUMS-arch.txt` for Arch. `SHA256SUMS.txt` stays as the Windows job wrote it, because the
+checksum file, `SHA256SUMS-linux.txt` for Debian, `SHA256SUMS-flatpak.txt` for Flatpak,
+`SHA256SUMS-fedora.txt` for Fedora and `SHA256SUMS-arch.txt` for Arch. `SHA256SUMS.txt` stays as the Windows job wrote it, because the
 Windows updater reads it. If a Linux job fails, rerun the failed job.
 
 No AppImage is released: `build-appimage.sh` does not bundle WebKitGTK or libmpv, so the image

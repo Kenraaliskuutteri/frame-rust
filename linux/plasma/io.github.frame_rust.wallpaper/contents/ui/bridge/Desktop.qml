@@ -1,12 +1,19 @@
 pragma Singleton
 import QtQuick
+import QtCore
 import QtWayland.Compositor
 import QtWayland.Compositor.XdgShell
 
 // One private display shared by the wallpaper instances in Plasma's QML engine.
 WaylandCompositor {
     id: desktop
-    socketName: "frame-rust-plasma-" + Date.now() + Math.floor(Math.random() * 1000000)
+    socketName: {
+        // The Flatpak host setup creates this directory before Plasma starts.
+        const dir = StandardPaths.locate(StandardPaths.RuntimeLocation, "frame-rust-plasma",
+                                         StandardPaths.LocateDirectory)
+        const prefix = dir.toString() ? "frame-rust-plasma/" : ""
+        return prefix + "frame-rust-plasma-" + Date.now() + Math.floor(Math.random() * 1000000)
+    }
     property var clientsByTitle: []
 
     // Keep one pending move across all screens. A monitor switch must cancel
