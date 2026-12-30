@@ -14,7 +14,7 @@ The release workflow also generates a GitHub build provenance attestation for th
 
 ## Download from GitHub Actions
 
-Open a successful **Flatpak** run for a pull request or a push to `main`. Download the
+Open a successful **CI** run for a push or pull request to `main`. Download the
 `frame-rust-flatpak` artifact within seven days and extract it. Follow the install
 steps below using the path to the extracted bundle.
 
