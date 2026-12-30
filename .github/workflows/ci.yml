@@ -194,6 +194,28 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+  flatpak-package:
+    name: Linux Flatpak build + install test
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Build and check the Flatpak
+        id: flatpak
+        uses: ./.github/actions/build-flatpak
+
+      - name: Upload the Flatpak for reviewers
+        uses: actions/upload-artifact@v4
+        with:
+          name: frame-rust-flatpak
+          path: dist/${{ steps.flatpak.outputs.bundle }}
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+
   arch-package:
     name: Arch Linux package build + install test
     runs-on: ubuntu-24.04

@@ -324,12 +324,9 @@ On every push and pull request to `main`, `.github/workflows/ci.yml` runs:
 | Windows fmt + clippy + test | unchanged |
 | Linux fmt + clippy + test | `cargo xtask ci`, `shellcheck` on the Linux scripts, the D-Bus tests against mock services |
 | Linux .deb build + install test | builds the `.deb` on Ubuntu 24.04, then in clean 24.04 and 26.04 containers installs it without recommended packages, checks it and removes it |
+| Linux Flatpak build + install test | builds and installs the bundle on Ubuntu 24.04, runs both programs with `--help` and checks libmpv, the GNOME extension and the Plasma plugin |
 | Fedora RPM build + install test | builds the `.rpm` in a Fedora 44 container, then in clean Fedora 44 and 45 containers checks installation, wallpaper rendering and removal |
 | Arch Linux package build + install test | builds the `.pkg.tar.zst` in an Arch container, then checks installation, wallpaper rendering and removal in a clean Arch container |
-
-On pushes to `main` and every pull request, `.github/workflows/flatpak.yml` builds
-and installs the Flatpak on Ubuntu 24.04, runs both programs with `--help`
-and checks the bundled libmpv, GNOME extension and Plasma plugin.
 
 The packaging jobs keep the Debian package as the `frame-rust-deb` workflow
 artifact, the Flatpak as `frame-rust-flatpak`, the Fedora package as `frame-rust-fedora`
