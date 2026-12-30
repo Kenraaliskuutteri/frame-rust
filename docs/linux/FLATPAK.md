@@ -1,8 +1,8 @@
-# Flatpak for KDE Plasma 6
+# Flatpak for Linux
 
-This experimental build targets x86_64 Linux on Wayland. The GNOME runtime supplies
-GTK and WebKitGTK for the manager. Plasma still hosts the wallpaper plugin and needs
-the Qt Wayland Compositor and XdgShell QML modules installed on the host.
+This experimental x86_64 bundle uses the same Wayland backends as native Frame.
+The GNOME runtime supplies GTK and WebKitGTK on all desktops. Only the Plasma
+setup has been tested on a live desktop with this bundle.
 
 ## Download a release
 
@@ -41,18 +41,49 @@ as your desktop user, using the path to the bundle you downloaded or built.
 ```sh
 flatpak install --user --bundle ./dist/frame-rust-3.7.0-x86_64.flatpak
 app=io.github.frame_rust.Manager
+```
+
+Follow the section for your desktop, then launch with `flatpak run io.github.frame_rust.Manager`.
+The sandbox has its own settings and library.
+
+### Layer-shell compositors
+
+On Hyprland and other compositors with `wlr-layer-shell`, launch Frame directly.
+No desktop plugin is needed.
+
+### GNOME Shell
+
+Enable the matching Frame extension on the host. If it is already installed
+by a native package, skip the copy. Otherwise, copy the bundled extension
+from the same terminal. This command stops if a user copy already exists.
+
+```sh
+uuid=frame-rust@zamiul-rashid.github.io
+extensions="${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions"
+mkdir -p "$extensions" && mkdir "$extensions/$uuid" &&
+    cp -R "$(flatpak info --user --show-location "$app")/files/share/gnome-shell/extensions/$uuid/." "$extensions/$uuid/"
+```
+
+After copying, log out and back in so GNOME discovers the extension. Enable it
+on the host with `gnome-extensions enable frame-rust@zamiul-rashid.github.io`.
+The sandbox can contact the Frame extension but cannot enable Shell extensions.
+
+### KDE Plasma 6
+
+Install the Qt Wayland Compositor and XdgShell QML modules on the host.
+Run the plugin setup script from the same terminal as the install command.
+
+```sh
 bash "$(flatpak info --user --show-location "$app")/files/share/frame-rust/setup-plasma.sh"
 ```
 
-The second step installs a user copy of the wallpaper plugin that takes precedence
+The script installs a user copy of the wallpaper plugin that takes precedence
 over a system package. It backs up a different user copy and prints its location.
 It also creates a private socket directory and a systemd user tmpfiles rule to
 recreate it on login. Run setup again after updating the plugin.
 
 If Frame was already selected, log out and back in to reload the plugin.
-Select **Frame** in **Desktop and Wallpaper** on each display. Launch with
-`flatpak run io.github.frame_rust.Manager` to avoid ambiguity with a native install.
-The sandbox has its own settings and library.
+Select **Frame** in **Desktop and Wallpaper** on each display.
 
 ## Testing and limits
 
@@ -73,13 +104,18 @@ flatpak run --command=flatpak-spawn io.github.frame_rust.Manager \
     --watch-bus --sandbox --no-network --sandbox-expose-path-ro-try=/this_path_doesnt_exist /usr/bin/true
 ```
 
-Host autostart, GNOME integration and external tools such as yt-dlp are outside
+Host autostart and external tools such as yt-dlp are outside
 this first version.
 
 ## Remove
 
-Switch away from Frame in Plasma and quit the app. Run
-`flatpak uninstall --user io.github.frame_rust.Manager`. Remove the user plugin
+On Plasma, switch away from Frame first. Quit the app and run
+`flatpak uninstall --user io.github.frame_rust.Manager`.
+
+On GNOME, if you copied the extension above and no other installation needs it,
+run `gnome-extensions uninstall frame-rust@zamiul-rashid.github.io`.
+
+On Plasma, remove the user plugin
 with `kpackagetool6 --type Plasma/Wallpaper --remove io.github.frame_rust.wallpaper`
 if no other installation needs it. Restore any saved plugin directory to
 `${XDG_DATA_HOME:-$HOME/.local/share}/plasma/wallpapers/io.github.frame_rust.wallpaper`.
