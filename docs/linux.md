@@ -327,7 +327,7 @@ On every push and pull request to `main`, `.github/workflows/ci.yml` runs:
 | Fedora RPM build + install test | builds the `.rpm` in a Fedora 44 container, then in clean Fedora 44 and 45 containers checks installation, wallpaper rendering and removal |
 | Arch Linux package build + install test | builds the `.pkg.tar.zst` in an Arch container, then checks installation, wallpaper rendering and removal in a clean Arch container |
 
-On every branch push and pull request, `.github/workflows/flatpak.yml` builds
+On pushes to `main` and every pull request, `.github/workflows/flatpak.yml` builds
 and installs the Flatpak on Ubuntu 24.04, runs both programs with `--help`
 and checks the bundled libmpv and Plasma files.
 

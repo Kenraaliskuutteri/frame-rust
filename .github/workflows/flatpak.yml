@@ -2,7 +2,7 @@ name: Flatpak
 
 on:
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
 
 permissions:
