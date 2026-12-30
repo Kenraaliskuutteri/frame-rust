@@ -1,7 +1,7 @@
 //! The `WebKitWebContext` of one wallpaper folder: its own storage, sandboxed web processes.
 //!
 //! Web wallpapers are untrusted content, so each folder gets a separate data and cache directory
-//! and WebKit's bubblewrap sandbox is enabled before the first web process exists. Where the
+//! and WebKit's process sandbox is enabled before the first web process exists. Where the
 //! sandbox cannot start, no wallpaper is loaded unless the user opts out explicitly.
 
 use std::cell::RefCell;
@@ -46,9 +46,31 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 /// Whether `bwrap` can create the namespaces WebKit's sandbox needs: the same binary and kinds of
 /// namespace, so Ubuntu's AppArmor profile for `/usr/bin/bwrap` applies to both.
 fn probe(bwrap: &Path, timeout: Duration) -> bool {
-    let child = Command::new(bwrap)
-        .args(["--unshare-user", "--unshare-pid", "--unshare-net"])
-        .args(["--ro-bind", "/", "/", "true"])
+    run_probe(
+        Command::new(bwrap)
+            .args(["--unshare-user", "--unshare-pid", "--unshare-net"])
+            .args(["--ro-bind", "/", "/", "true"]),
+        timeout,
+    )
+}
+
+// WebKitGTK inside Flatpak uses the portal to start a nested sandbox. Check the
+// optional path exposure support that WebKit probes before launching a process.
+fn probe_flatpak() -> bool {
+    run_probe(
+        Command::new("/usr/bin/flatpak-spawn").args([
+            "--watch-bus",
+            "--sandbox",
+            "--no-network",
+            "--sandbox-expose-path-ro-try=/this_path_doesnt_exist",
+            "/usr/bin/true",
+        ]),
+        PROBE_TIMEOUT,
+    )
+}
+
+fn run_probe(command: &mut Command, timeout: Duration) -> bool {
+    let child = command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -117,13 +139,24 @@ fn find_tool(name: &str) -> Option<PathBuf> {
 /// Returns whether to sandbox web processes, probing once per process.
 fn sandbox_enabled() -> Result<bool> {
     static WORKS: OnceLock<bool> = OnceLock::new();
+    let flatpak = Path::new("/.flatpak-info").is_file();
     let works = *WORKS.get_or_init(|| {
         // WebKit's own kill switch would silently override `set_sandbox_enabled`.
-        std::env::var_os("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS").is_none()
-            && find_tool("xdg-dbus-proxy").is_some()
+        if std::env::var_os("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS").is_some() {
+            return false;
+        }
+        if flatpak {
+            return probe_flatpak();
+        }
+        find_tool("xdg-dbus-proxy").is_some()
             && find_tool("bwrap").is_some_and(|bwrap| probe(&bwrap, PROBE_TIMEOUT))
     });
     let opted_out = std::env::var_os(OPT_OUT_VARIABLE).is_some_and(|v| v == "1");
+    if flatpak && !works && !opted_out {
+        return Err(WebError::WebView(
+            "web wallpapers need the WebKit sandbox. Check that the Flatpak portal can launch flatpak-spawn --sandbox".into(),
+        ));
+    }
     let enabled = sandbox_policy(works, opted_out)?;
     static WARNED: Once = Once::new();
     if !enabled {

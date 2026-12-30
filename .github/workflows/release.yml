@@ -168,6 +168,49 @@ jobs:
           fail_on_unmatched_files: true
           prerelease: ${{ github.ref_name == 'v3.7.0' }}
 
+  build-flatpak-release:
+    name: Build Linux Flatpak
+    needs: build-windows-release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # add files to the release
+      id-token: write # sign the provenance attestation
+      attestations: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check that the tag matches the workspace version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: linux/packaging/check-release-tag.sh "$TAG"
+
+      - name: Build and check the Flatpak
+        id: flatpak
+        uses: ./.github/actions/build-flatpak
+
+      - name: Write Flatpak checksum
+        working-directory: dist
+        env:
+          BUNDLE: ${{ steps.flatpak.outputs.bundle }}
+        run: sha256sum -- "$BUNDLE" > SHA256SUMS-flatpak.txt
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/${{ steps.flatpak.outputs.bundle }}
+
+      - name: Upload release assets to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/${{ steps.flatpak.outputs.bundle }}
+            dist/SHA256SUMS-flatpak.txt
+          fail_on_unmatched_files: true
+          prerelease: ${{ github.ref_name == 'v3.7.0' }}
+
   build-arch-release:
     name: Build Arch Linux package
     needs: build-windows-release

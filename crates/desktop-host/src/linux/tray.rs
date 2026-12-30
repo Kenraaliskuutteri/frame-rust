@@ -430,8 +430,14 @@ impl SystemTrayIcon {
             revision: 1,
             queue: VecDeque::new(),
         }));
+        // Flatpak permits ownership of names below the application ID.
+        let prefix = if std::env::var_os("FLATPAK_ID").is_some() {
+            "io.github.frame_rust.Manager.StatusNotifierItem"
+        } else {
+            "org.kde.StatusNotifierItem"
+        };
         let name = format!(
-            "org.kde.StatusNotifierItem-{}-{}",
+            "{prefix}-{}-{}",
             std::process::id(),
             NEXT_ITEM.fetch_add(1, Ordering::Relaxed)
         );

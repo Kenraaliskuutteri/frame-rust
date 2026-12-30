@@ -120,8 +120,14 @@ pub(crate) fn connect_plasma(
         .ok_or_else(|| DesktopHostError::Wayland("missing absolute XDG_RUNTIME_DIR".into()))?;
     // Qt aborts its host process on a socket collision. Each plugin engine
     // publishes a unique name. Ignore stale sockets after a shell restart.
-    let entries =
-        std::fs::read_dir(runtime).map_err(|err| DesktopHostError::Wayland(err.to_string()))?;
+    // Flatpak can share a directory, but cannot match the changing socket names
+    // with a wildcard. Also check the runtime root for existing native plugins.
+    let shared = std::fs::read_dir(runtime.join(PLASMA_DISPLAY))
+        .into_iter()
+        .flatten();
+    let entries = shared.chain(
+        std::fs::read_dir(&runtime).map_err(|err| DesktopHostError::Wayland(err.to_string()))?,
+    );
     let deadline = Instant::now() + Duration::from_secs(3);
     let mut last_error = None;
     let mut found = false;
@@ -132,7 +138,9 @@ pub(crate) fn connect_plasma(
             if !is_plasma_socket(&name) || !entry.file_type().ok()?.is_socket() {
                 return None;
             }
-            Some((name, super::connect_unix(&entry.path()).ok()?))
+            let path = entry.path();
+            let display = path.strip_prefix(&runtime).ok()?.to_str()?.to_owned();
+            Some((display, super::connect_unix(&path).ok()?))
         })
         .peekable();
     while let Some((name, socket)) = candidates.next() {

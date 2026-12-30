@@ -1,0 +1,52 @@
+name: Build and check the Flatpak
+description: Build the x86_64 bundle and verify the installed programs, GNOME extension and Plasma plugin on Ubuntu.
+outputs:
+  bundle:
+    description: Filename of the tested bundle in dist
+    value: ${{ steps.build.outputs.bundle }}
+runs:
+  using: composite
+  steps:
+    - name: Install Rust stable toolchain
+      uses: dtolnay/rust-toolchain@stable
+
+    - name: Install build dependencies
+      shell: bash
+      run: |
+        linux/scripts/ci-build-deps.sh
+        sudo apt-get install -y --no-install-recommends flatpak dbus
+        install -d -m 700 "$RUNNER_TEMP/frame-rust-runtime"
+        echo "XDG_RUNTIME_DIR=$RUNNER_TEMP/frame-rust-runtime" >> "$GITHUB_ENV"
+
+    - name: Install Flatpak SDK and runtime
+      shell: bash
+      run: |
+        flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+        flatpak install --user --noninteractive --no-related flathub org.freedesktop.Sdk//26.08 org.gnome.Platform//51
+
+    - name: Cache Cargo registry and target
+      uses: Swatinem/rust-cache@v2
+
+    - name: Build the Flatpak bundle
+      id: build
+      shell: bash
+      run: |
+        linux/packaging/build-flatpak.sh
+        source linux/packaging/common.sh
+        echo "bundle=frame-rust-$(workspace_version)-x86_64.flatpak" >> "$GITHUB_OUTPUT"
+
+    - name: Install and check the Flatpak
+      shell: bash
+      env:
+        BUNDLE: ${{ steps.build.outputs.bundle }}
+      run: |
+        app=io.github.frame_rust.Manager
+        flatpak install --user --noninteractive --bundle "dist/$BUNDLE"
+        dbus-run-session -- flatpak run --user "$app" --help
+        dbus-run-session -- flatpak run --user --command=frame-tools "$app" --help
+        files="$(flatpak info --user --show-location "$app")/files"
+        test -x "$files/share/frame-rust/setup-plasma.sh"
+        test -f "$files/lib/libmpv.so.2"
+        diff -r linux/plasma/io.github.frame_rust.wallpaper "$files/share/plasma/wallpapers/io.github.frame_rust.wallpaper"
+        diff -r linux/gnome-shell-extension "$files/share/gnome-shell/extensions"
+        flatpak info --user --show-permissions "$app" | grep -Fx 'io.github.frame_rust.Wallpaper=talk'

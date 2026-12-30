@@ -485,6 +485,28 @@ fn watch_plasma_hover(widget: &webkit2gtk::WebView, origin: &str) {
     widget.connect_leave_notify_event(forward(false));
 }
 
+// Keep the wallpaper identity (including Plasma's fade hint) on the Wayland
+// surface without changing the process name used by the Flatpak portal.
+fn set_wallpaper_app_id(window: &gtk::Window) {
+    #[link(name = "gdk-3")]
+    unsafe extern "C" {
+        fn gdk_wayland_window_set_application_id(
+            window: *mut gtk::gdk::ffi::GdkWindow,
+            application_id: *const std::ffi::c_char,
+        );
+    }
+
+    let id = std::env::var("FRAME_PLASMA_APP_ID").unwrap_or_else(|_| super::APP_ID.to_owned());
+    let id = gtk::glib::GString::from(id);
+    window.connect_realize(move |widget| {
+        if let Some(surface) = widget.window() {
+            // SAFETY: init_gtk restricts GDK to Wayland. The realised toplevel
+            // and NUL-terminated ID are live for the duration of this call.
+            unsafe { gdk_wayland_window_set_application_id(surface.as_ptr(), id.as_ptr()) };
+        }
+    });
+}
+
 // Keep all monitor windows on one Wayland connection so pointer leave and enter
 // are dispatched in order. GDK's display name may differ from the socket we opened.
 fn wallpaper_display(name: &str) -> Result<gtk::gdk::Display> {
@@ -570,6 +592,9 @@ impl WebWallpaperView {
 
         let dpi_scale = config.dpi_scale.max(0.5);
         let window = gtk::Window::new(gtk::WindowType::Toplevel);
+        if std::env::var_os("FLATPAK_ID").is_some() {
+            set_wallpaper_app_id(&window);
+        }
         window.set_title(&format!("frame-rust-wallpaper@{}", target.connector));
         window.set_decorated(false);
         window.set_accept_focus(false);
