@@ -39,7 +39,7 @@ display that has its own wallpaper.
 | Global shortcuts | Through the desktop portal; GNOME 48 or newer |
 | Media information for visualisers | Through MPRIS, without album art |
 | Volume slider of web wallpapers | No effect (the same as on Windows) |
-| Packages | `.deb`, Fedora `.rpm`, Arch `.pkg.tar.zst` from the Arch release workflow, Arch `PKGBUILD` for local builds |
+| Packages | Experimental Flatpak, `.deb`, Fedora `.rpm`, Arch `.pkg.tar.zst` from the Arch release workflow, Arch `PKGBUILD` for local builds |
 | Tested desktops | GNOME 50 mainly; GNOME 51 in a virtual machine; Hyprland basics only |
 
 ## Ubuntu dependencies
@@ -284,7 +284,7 @@ linux/packaging/build-appimage.sh           # AppDir, plus an AppImage if appima
 linux/packaging/build-flatpak.sh            # dist/frame-rust-<version>-x86_64.flatpak
 ```
 
-For the experimental KDE Plasma bundle, follow the [Flatpak setup guide](linux/FLATPAK.md).
+For the experimental Linux bundle, follow the [Flatpak setup guide](linux/FLATPAK.md).
 
 The Fedora container builder packages the working tree: tracked files as they are, plus new files
 in `linux/packaging`. On Fedora, `linux/packaging/build-rpm.sh` does the same without a container
@@ -329,7 +329,7 @@ On every push and pull request to `main`, `.github/workflows/ci.yml` runs:
 
 On pushes to `main` and every pull request, `.github/workflows/flatpak.yml` builds
 and installs the Flatpak on Ubuntu 24.04, runs both programs with `--help`
-and checks the bundled libmpv and Plasma files.
+and checks the bundled libmpv, GNOME extension and Plasma plugin.
 
 The packaging jobs keep the Debian package as the `frame-rust-deb` workflow
 artifact, the Flatpak as `frame-rust-flatpak`, the Fedora package as `frame-rust-fedora`

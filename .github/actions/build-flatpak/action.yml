@@ -1,5 +1,5 @@
 name: Build and check the Flatpak
-description: Build the x86_64 bundle and verify the installed programs and Plasma plugin on Ubuntu.
+description: Build the x86_64 bundle and verify the installed programs, GNOME extension and Plasma plugin on Ubuntu.
 outputs:
   bundle:
     description: Filename of the tested bundle in dist
@@ -48,3 +48,5 @@ runs:
         test -x "$files/share/frame-rust/setup-plasma.sh"
         test -f "$files/lib/libmpv.so.2"
         diff -r linux/plasma/io.github.frame_rust.wallpaper "$files/share/plasma/wallpapers/io.github.frame_rust.wallpaper"
+        diff -r linux/gnome-shell-extension "$files/share/gnome-shell/extensions"
+        flatpak info --user --show-permissions "$app" | grep -Fx 'io.github.frame_rust.Wallpaper=talk'

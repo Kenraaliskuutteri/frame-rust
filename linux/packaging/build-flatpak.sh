@@ -55,6 +55,7 @@ done
 flatpak build-finish --command=frame-rust --share=network --device=dri \
     --socket=wayland --socket=pulseaudio --filesystem=xdg-run/frame-rust-plasma:ro \
     --filesystem=xdg-download:ro --filesystem=xdg-videos:ro "${steam[@]}" \
+    --talk-name=io.github.frame_rust.Wallpaper \
     --talk-name=org.kde.StatusNotifierWatcher --talk-name='org.mpris.MediaPlayer2.*' \
     --system-talk-name=org.freedesktop.login1 --system-talk-name=org.freedesktop.UPower "$app"
 flatpak build-export "$work/repo" "$app" stable
