@@ -12,9 +12,9 @@ and `SHA256SUMS-flatpak.txt` from the same
 Run `sha256sum --check SHA256SUMS-flatpak.txt` in the download directory before installing.
 The release workflow also generates a GitHub build provenance attestation for the bundle.
 
-## Download from GitHub Actions
+## Download a GitHub Actions artifact
 
-Open a successful **Flatpak** workflow run for a pull request or a push to any branch. Download the
+Open a successful **Flatpak** run for a pull request or a push to `main`. Download the
 `frame-rust-flatpak` artifact within seven days and extract it. Follow the install
 steps below using the path to the extracted bundle.
 
